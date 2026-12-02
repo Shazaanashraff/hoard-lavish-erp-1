@@ -47,6 +47,10 @@ discounts (unchanged meaning). Offers apply first; manual discounts on top (capp
 go below 0). The offer saving is spread over **every unit that took part**, weighted by price, so
 "buy 2 get 3" on 5 × 5,000 pants records 2,000 per unit, not 3 "free" units at a loss.
 
+**Printed bill (`utils/receiptHtml.ts`):** the item Amount column shows the line total **before** the
+offer (`(price − item discount) × qty`, e.g. 5,490 × 1), so the Amount column sums to Sub Total. The
+offer reduction is shown under the product name (`OFFER: −x`) and as an `Offers (…)` row in the totals.
+
 **Returns / exchanges (re-price what's kept):** `computeExchangeOfferAdjustment` re-runs the sale's
 **snapshot** rules (works after the offer ended) on what the customer kept before vs after this
 return: `delta = D(before) − D(after)`. `delta > 0` reduces the refund (spread over the returned

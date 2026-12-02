@@ -19,6 +19,8 @@ Read **before** editing a feature, fix in the SAME change:
 - `docs/map/<unit>.md` — how each feature module works + business rules (read this first).
 - `docs/fixes/<unit>.md` — known bugs / atomicity / **egress (primary goal)** / perf / security / tests.
 - `docs/map/_TEMPLATE.md` — the fixed shape every unit doc follows.
+- `docs/FEATURE-ROLLOUT.md` — the required path for every new feature: plan → unit tests → sandbox →
+  Playwright e2e → docs → release → live SQL + check.
 - `docs/SANDBOX.md` — the `sandbox` schema (test mirror of `public`), `npm run dev:sandbox`,
   `npm run test:e2e`. After adding a migration run `npm run sandbox:build`.
 - `docs/HOW-TO-DOCUMENT-A-UNIT.md` — the process playbook + "units done" checklist + kickoff prompt
@@ -31,6 +33,13 @@ Read **before** editing a feature, fix in the SAME change:
 ## Releasing a New Version
 
 **Always build locally and upload artifacts — do NOT trigger GitHub Actions workflows.**
+
+**Release gate — do not release until both are green** (full process: `docs/FEATURE-ROLLOUT.md`):
+- `npx tsc --noEmit -p .` and `npm test` (unit + sandbox drift guard)
+- `npm run test:e2e` — the FULL Playwright suite against the sandbox (`docs/SANDBOX.md`). A feature that
+  touches money, stock, sales, returns or reports needs its own `tests/e2e/*.e2e.ts` spec first. If it
+  added a migration: `npm run sandbox:build` and run `supabase/sandbox/bootstrap.sql` in the SQL Editor
+  before the e2e run, and run the migration on live (plus a read-only check query) at release.
 
 Steps (run in order):
 

@@ -68,3 +68,33 @@ that schema to supabase-js, and realtime listens on the same schema. Shop builds
 |------|----------------|
 | `offers` · Buy 2 Get 3 | Settings → Offers create form (variant tick, profit check 10,000 / profit 2,500); scan → offer card not applied; Apply adds the 3 free pants; total 10,000; invoice shows the offer; DB row: subtotal 25,000, offer 15,000, cost 7,500, `applied_offers` snapshot, line `offer_discount`, size snapshot. |
 | `offers` · BOGO return | Return 1 of 2 BOGO pants via Exchange → "Offer re-priced" note, Customer Pays 0; DB exchange `returned_total` 0, `difference` 0, `unit_offer_discount` 5,000. |
+
+## Writing an e2e test
+
+New features follow `docs/FEATURE-ROLLOUT.md`; step 5 is a spec here. Put it in
+`tests/e2e/<feature>.e2e.ts` (the `.e2e.ts` name keeps Vitest away from it) and build it from
+`tests/e2e/helpers.ts`:
+
+| Helper | Does |
+|--------|------|
+| `login(page)` | Opens the app, types Admin PIN 1234, waits for the SANDBOX banner (the test stops if it isn't the sandbox). |
+| `openView(page, 'Point of Sale' \| 'Settings' \| …)` | Clicks a sidebar item. |
+| `scan(page, 'PANT-32')` | Types a SKU/barcode into the scan box and presses Enter, like the USB scanner. |
+| `completeSaleAndGetInvoice(page)` | Presses Complete Sale; returns `{ invoice, receipt }` (receipt text from the print popup or the invoice modal). |
+| `waitForSale(invoice)` | Polls the sandbox until the sale row (with `sale_items`) has been written by the RPC. |
+| `sandboxRest(path, init)` | PostgREST call pinned to the `sandbox` schema — set up data before a test, check rows after. |
+| `resetOfferFixtures()` | Example of a `beforeEach` reset: puts seed stock back, retires leftover test offers. |
+
+Patterns that keep specs reliable:
+- **Assert the database, not just the screen**: after the UI flow, read the row with
+  `waitForSale` / `sandboxRest` and check the money fields with the plan's worked numbers.
+- **Unique names per run** (`E2E <thing> ${Date.now()}`) and a `beforeEach` that resets the
+  stock/fixtures the test uses, so runs don't depend on each other. Prefix test-created rows with `E2E`.
+- Set up preconditions through `sandboxRest` (faster), and drive through the UI only the flow
+  under test.
+- Prefer role/label/placeholder locators (`getByRole('button', { name: 'Apply' })`); add an
+  `aria-label` to an icon-only button rather than locating it by CSS position.
+- A branch with a thermal printer opens the receipt in a popup in the browser — use
+  `completeSaleAndGetInvoice`, which handles both the popup and the modal.
+- The browser is the machine's Edge (`PW_CHANNEL=chrome` to use Chrome); no `playwright install` needed.
+- Add a row to the "E2E coverage" table above when you add a spec.

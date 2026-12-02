@@ -44,7 +44,9 @@ doc disagree, **the code wins** — fix the doc in the same change and note it i
      traps a junior would fall into. Not findings — findings go in docs/fixes/. -->
 
 ## Tests
-<!-- What's covered, what isn't. Point to the test files. Note untested critical paths
+<!-- What's covered, what isn't. Point to the test files — unit (`*.test.ts`) AND end-to-end
+     (`tests/e2e/*.e2e.ts`, run against the sandbox: docs/SANDBOX.md). Every user journey that moves
+     money or stock should have an e2e row. Note untested critical paths
      (those become TEST findings in docs/fixes/<unit>.md). -->
 
 | Path | Covered? | Test file |

@@ -1,5 +1,5 @@
 import { supabase } from '../supabaseClient';
-import type { SalesRecord, ExchangeRecord } from '../../types';
+import type { SalesRecord, ExchangeRecord, AppliedOffer } from '../../types';
 import { asUuidOrNull } from './shared';
 
 export async function completeSaleRPC(sale: SalesRecord): Promise<string> {
@@ -30,25 +30,39 @@ export async function completeSaleRPC(sale: SalesRecord): Promise<string> {
             color: item.color ?? '',
             barcode: item.barcode ?? '',
             barcode2: item.barcode2 ?? '',
+            offer_discount: item.offerDiscount ?? 0,
+            offer_id: item.offerId ?? '',
         })),
+        p_offer_discount: sale.offerDiscount ?? 0,
+        p_applied_offers: sale.appliedOffers ?? [],
     };
 
-    const { data, error } = await supabase.rpc('fn_complete_sale', payloadWithSplit);
-    if (!error) return data as string;
+    const isMissingSignature = (err: any) =>
+        String(err?.message ?? '').includes('Could not find the function public.fn_complete_sale');
 
-    const message = String(error.message ?? '');
-    const details = String((error as any).details ?? '');
-    const isLegacySignatureMismatch =
-        message.includes('Could not find the function public.fn_complete_sale') &&
-        (details.includes('p_cash_amount') || details.includes('p_card_amount'));
+    const first = await supabase.rpc('fn_complete_sale', payloadWithSplit);
+    if (!first.error) return first.data as string;
+    if (!isMissingSignature(first.error)) throw first.error;
 
-    if (!isLegacySignatureMismatch) throw error;
+    // Pre-021 server (no offer params). A sale WITH offers must not be saved
+    // without them — the discount would silently vanish from the books.
+    if ((sale.offerDiscount ?? 0) > 0) {
+        throw new Error('Database is outdated for offers. Apply migration 021_offers.sql in Supabase, then retry.');
+    }
+    const { p_offer_discount, p_applied_offers, ...pre021Payload } = payloadWithSplit;
+    const pre021 = {
+        ...pre021Payload,
+        p_items: pre021Payload.p_items.map(({ offer_discount, offer_id, ...rest }) => rest),
+    };
+    const second = await supabase.rpc('fn_complete_sale', pre021);
+    if (!second.error) return second.data as string;
+    if (!isMissingSignature(second.error)) throw second.error;
 
+    // Pre-008 server (no Cash+Card split params).
     if (sale.paymentMethod === 'Cash+Card') {
         throw new Error('Database is outdated for Cash+Card checkout. Apply migration 008_cash_card_split_payments.sql in Supabase, then retry.');
     }
-
-    const { p_cash_amount, p_card_amount, ...legacyPayload } = payloadWithSplit;
+    const { p_cash_amount, p_card_amount, ...legacyPayload } = pre021;
     const { data: legacyData, error: legacyError } = await supabase.rpc('fn_complete_sale', legacyPayload);
     if (legacyError) throw legacyError;
     return legacyData as string;
@@ -77,6 +91,8 @@ export const mapSale = (r: any): SalesRecord => ({
         price: Number(si.price),
         costPrice: Number(si.cost_price || si.costPrice),
         discount: Number(si.discount ?? 0),
+        offerDiscount: Number(si.offer_discount ?? si.offerDiscount ?? 0),
+        offerId: si.offer_id ?? si.offerId ?? undefined,
         category: '',
         brand: '',
         stock: 0,
@@ -91,6 +107,8 @@ export const mapSale = (r: any): SalesRecord => ({
     })),
     subtotal: Number(r.subtotal),
     discount: Number(r.discount),
+    offerDiscount: Number(r.offer_discount ?? r.offerDiscount ?? 0),
+    appliedOffers: Array.isArray(r.applied_offers) ? r.applied_offers : (r.appliedOffers ?? []),
     tax: Number(r.tax),
     totalAmount: Number(r.total_amount),
     totalCost: Number(r.total_cost),
@@ -161,6 +179,7 @@ const mapExchangeItem = (i: any) => ({
     manualReturnUnitPrice: i.manual_return_unit_price != null ? Number(i.manual_return_unit_price) : undefined,
     unitItemDiscount: Number(i.unit_item_discount ?? 0),
     unitBillDiscountShare: Number(i.unit_bill_discount_share ?? 0),
+    unitOfferDiscount: Number(i.unit_offer_discount ?? 0),
     effectiveUnitPrice: Number(i.effective_unit_price ?? 0),
     lineEffectiveTotal: Number(i.line_effective_total ?? 0),
 });
@@ -258,6 +277,8 @@ export async function insertExchange(exchange: ExchangeRecord): Promise<string> 
         source_line_key: item.sourceLineKey ?? null,
         original_quantity: item.originalQuantity ?? null,
         manual_return_unit_price: item.manualReturnUnitPrice ?? null,
+        // Only sent when set, so exchanges without offers still save on a pre-021 database.
+        ...(item.unitOfferDiscount ? { unit_offer_discount: item.unitOfferDiscount } : {}),
     }));
 
     if (itemRows.length > 0) {
@@ -304,15 +325,20 @@ export async function fetchSalesForTopPerformers(options: {
     branchId?: string;
     dateFrom?: string;
     dateTo?: string;
-} = {}): Promise<{ id: string; totalAmount: number; items: { id: string; name: string; price: number; quantity: number }[] }[]> {
-    let query = supabase
-        .from('sales')
-        .select('id, total_amount, sale_items(product_id, product_name, price, quantity)')
-        .order('date', { ascending: false });
-    if (options.branchId) query = query.eq('branch_id', options.branchId);
-    if (options.dateFrom) query = query.gte('date', options.dateFrom);
-    if (options.dateTo) query = query.lte('date', options.dateTo);
-    const { data, error } = await query;
+} = {}): Promise<{ id: string; totalAmount: number; items: { id: string; name: string; price: number; quantity: number; discount: number; offerDiscount: number }[] }[]> {
+    const run = (itemCols: string) => {
+        let query = supabase
+            .from('sales')
+            .select(`id, total_amount, sale_items(${itemCols})`)
+            .order('date', { ascending: false });
+        if (options.branchId) query = query.eq('branch_id', options.branchId);
+        if (options.dateFrom) query = query.gte('date', options.dateFrom);
+        if (options.dateTo) query = query.lte('date', options.dateTo);
+        return query;
+    };
+    let { data, error } = await run('product_id, product_name, price, quantity, discount, offer_discount');
+    // Pre-021 database: no offer_discount column yet.
+    if (error && isMissingOfferColumn(error)) ({ data, error } = await run('product_id, product_name, price, quantity, discount'));
     if (error) throw error;
     return (data ?? []).map((r: any) => ({
         id: r.id,
@@ -322,32 +348,44 @@ export async function fetchSalesForTopPerformers(options: {
             name: si.product_name as string,
             price: Number(si.price),
             quantity: Number(si.quantity),
+            discount: Number(si.discount ?? 0),
+            offerDiscount: Number(si.offer_discount ?? 0),
         })),
     }));
 }
+
+/** True when a select failed only because migration 021's offer columns don't exist yet. */
+const isMissingOfferColumn = (error: any): boolean => {
+    const msg = String(error?.message ?? '');
+    return /offer_discount|applied_offers/.test(msg) && /does not exist|Could not find/i.test(msg);
+};
 
 export interface FetchSalesSummaryOptions {
     branchId?: string;
     dateFrom?: string;
     dateTo?: string;
     limit?: number;
-    /** Include payment_method, cash_amount, card_amount, and sale_items(quantity) for reporting */
+    /** Include payment_method, cash_amount, card_amount, offers and sale_items(quantity) for reporting */
     extended?: boolean;
 }
 
-export async function fetchSalesSummary(options: FetchSalesSummaryOptions = {}): Promise<Pick<SalesRecord, 'id' | 'invoiceNumber' | 'date' | 'branchId' | 'totalAmount' | 'totalCost' | 'customerName'> & { paymentMethod?: string; cashAmount?: number; cardAmount?: number; items?: { quantity: number }[] }[]> {
-    const selectCols = options.extended
-        ? 'id, invoice_number, date, branch_id, total_amount, total_cost, customer_name, payment_method, cash_amount, card_amount, sale_items(quantity)'
-        : 'id, invoice_number, date, branch_id, total_amount, total_cost, customer_name';
-    let query = supabase
-        .from('sales')
-        .select(selectCols)
-        .order('date', { ascending: false });
-    if (options.branchId) query = query.eq('branch_id', options.branchId);
-    if (options.dateFrom) query = query.gte('date', options.dateFrom);
-    if (options.dateTo) query = query.lte('date', options.dateTo);
-    if (options.limit) query = query.limit(options.limit);
-    const { data, error } = await query;
+export async function fetchSalesSummary(options: FetchSalesSummaryOptions = {}): Promise<(Pick<SalesRecord, 'id' | 'invoiceNumber' | 'date' | 'branchId' | 'totalAmount' | 'totalCost' | 'customerName'> & { paymentMethod?: string; cashAmount?: number; cardAmount?: number; offerDiscount?: number; appliedOffers?: AppliedOffer[]; items?: { quantity: number }[] })[]> {
+    const base = 'id, invoice_number, date, branch_id, total_amount, total_cost, customer_name';
+    const extendedCols = `${base}, payment_method, cash_amount, card_amount, sale_items(quantity)`;
+    const run = (selectCols: string) => {
+        let query = supabase
+            .from('sales')
+            .select(selectCols)
+            .order('date', { ascending: false });
+        if (options.branchId) query = query.eq('branch_id', options.branchId);
+        if (options.dateFrom) query = query.gte('date', options.dateFrom);
+        if (options.dateTo) query = query.lte('date', options.dateTo);
+        if (options.limit) query = query.limit(options.limit);
+        return query;
+    };
+    let { data, error } = await run(options.extended ? `${extendedCols}, offer_discount, applied_offers` : base);
+    // Pre-021 database: report without the offer columns rather than failing.
+    if (error && options.extended && isMissingOfferColumn(error)) ({ data, error } = await run(extendedCols));
     if (error) throw error;
     return (data ?? []).map((r: any) => ({
         id: r.id,
@@ -361,6 +399,8 @@ export async function fetchSalesSummary(options: FetchSalesSummaryOptions = {}):
             paymentMethod: r.payment_method,
             cashAmount: r.cash_amount != null ? Number(r.cash_amount) : undefined,
             cardAmount: r.card_amount != null ? Number(r.card_amount) : undefined,
+            offerDiscount: Number(r.offer_discount ?? 0),
+            appliedOffers: Array.isArray(r.applied_offers) ? r.applied_offers : [],
             items: (r.sale_items ?? []).map((si: any) => ({ quantity: Number(si.quantity) })),
         } : {}),
     }));

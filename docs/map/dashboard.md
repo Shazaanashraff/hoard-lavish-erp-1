@@ -140,3 +140,4 @@ net sales, items sold (sales + exchange `newItems`), avg bill/item, and the ledg
 - 2026-10-09 — Day End Report: exchange `difference` now lands in the Cash / Card rows (was only in the
   TOTAL, so cash+card under-reported). Related: Sales Details (`SalesHistory.tsx`) custom "To" date now
   runs to end-of-day and its item revenue nets exchange returns, so it tallies with Dashboard revenue.
+- 2026-12-02 (uncommitted) — offers: Day End Report gains an Offers table + "Offer Discounts Given" line (from `fetchSalesSummary` extended `offer_discount`/`applied_offers`); Edit is disabled for sales that used an offer; top performers weight revenue by net line value (`utils/revenue.ts`).

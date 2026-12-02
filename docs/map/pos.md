@@ -20,7 +20,7 @@ Dashboard unit, not here, but it reuses this unit's sales RPCs (see Actions).
 | [context/StoreContext.tsx](../../context/StoreContext.tsx) | The actions: `addToCart`/`updateCartQuantity` (stock caps), `completeSale`, `updateSale`, `deleteSale`, `completeExchange`, `executeWithOfflineQueue`, offline replay. |
 | [services/db/sales.ts](../../services/db/sales.ts) | DB layer: `completeSaleRPC`, `voidSaleRPC`, `insertExchange`, `fetchSales`, `fetchExchanges`, mappers. |
 | [services/db/stockMovements.ts](../../services/db/stockMovements.ts) | `insertStockMovement`, `upsertBranchStock` (used by the exchange path). |
-| [supabase/migrations/011_sale_item_variant_snapshots.sql](../../supabase/migrations/011_sale_item_variant_snapshots.sql) | **Current** `fn_complete_sale` RPC body (the atomic sale write). |
+| [supabase/migrations/021_offers.sql](../../supabase/migrations/021_offers.sql) | **Current** `fn_complete_sale` RPC body (the atomic sale write) — adds `p_offer_discount`/`p_applied_offers` and restores variant snapshots (017 had dropped them). Offers: see `docs/map/offers.md`. |
 | [supabase/migrations/009_void_sale.sql](../../supabase/migrations/009_void_sale.sql) | `fn_void_sale` RPC (atomic void: restore stock, reverse loyalty, delete). |
 | [supabase/migrations/008_cash_card_split_payments.sql](../../supabase/migrations/008_cash_card_split_payments.sql) | Cash+Card split: `cash_amount`/`card_amount` columns + RPC split validation. |
 | [supabase/migrations/010_exchange_persistence.sql](../../supabase/migrations/010_exchange_persistence.sql) | `exchanges` + `exchange_items` tables. **No exchange RPC** — exchange writes are client-side (see Gotchas). |
@@ -35,7 +35,11 @@ Dashboard unit, not here, but it reuses this unit's sales RPCs (see Actions).
 2. Discounts: per-line (`handleItemDiscountChange`) and a bill-level discount (`handleBillDiscountChange`),
    each capped so the price can't go negative; a **warning only** (not a block) fires if a discounted
    price drops below cost. Totals come from `calculateCartTotals` (`utils/cart.ts`).
-3. `handleCheckout` (`POS/index.tsx:614`) validates a Cash+Card split (both ≥ 0, cash+card = total ±0.01)
+2b. Offers (`docs/map/offers.md`): live offers touching the cart show as cards; only those the cashier
+   **Applies** are evaluated (`utils/offers.evaluateOffers`). Offer savings come off before manual
+   discounts and are tracked separately (`sale.offerDiscount`, line `offerDiscount`), so `discount` keeps
+   meaning "manual item + bill".
+3. `handleCheckout` validates a Cash+Card split (both ≥ 0, cash+card = total ±0.01)
    then calls `completeSale(paymentMethod, totalDiscount, customerId?, {cashAmount,cardAmount}?)`.
 4. `completeSale` (`StoreContext.tsx:1171`) builds the `SalesRecord`, **optimistically** updates local state
    (decrement branch stock, push `OUT` stock movements, bump customer `totalSpent`/`loyaltyPoints`, prepend
@@ -137,3 +141,4 @@ amount from every revenue total (fixed 2026-07-16, see fixes POS-09 update).
 - 2026-06-30 6091b5f — initial documentation (reference unit).
 - 2026-07-16 — full-return/exchange no longer hard-deletes the original sale; fixes revenue
   double-loss on the Dashboard/Day-End Report (POS-09 exchange sub-case resolved).
+- 2026-12-02 (uncommitted) — offers: checkout offer cards + Apply, `completeSale(…, offerResult)`, `fn_complete_sale` v021, exchange re-pricing of offer bundles (`computeExchangeOfferAdjustment`), receipt offer lines; receipt Total Savings no longer double-counts item discounts.

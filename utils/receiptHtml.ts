@@ -91,16 +91,21 @@ export function buildSaleReceiptHtml(sale: SalesRecord, opts: ReceiptOptions): s
   const metaDate = `${String(sd.getDate()).padStart(2,'0')}/${String(sd.getMonth()+1).padStart(2,'0')}/${sd.getFullYear()} ${sd.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:true})}`;
 
   const discountPercent = sale.subtotal > 0 ? ((sale.discount / sale.subtotal) * 100).toFixed(2) : '0.00';
-  const totalSavings = sale.items.reduce((s, i) => s + (i.discount || 0) * i.quantity, 0) + sale.discount;
+  // sale.discount already includes item discounts (item + bill); offers are separate.
+  const offerDiscount = sale.offerDiscount ?? 0;
+  const totalSavings = sale.discount + offerDiscount;
+  const offerName = (id?: string) => (sale.appliedOffers ?? []).find(a => a.offerId === id)?.name ?? 'Offer';
   const totalItems = sale.items.reduce((s, i) => s + i.quantity, 0);
 
   const barcodeStr = sale.invoiceNumber.replace(/\D/g,'').slice(-4).padStart(4,'0');
 
   const itemsHtml = sale.items.map(item => {
-    const discountedTotal = (item.price - (item.discount || 0)) * item.quantity;
+    const lineOffer = item.offerDiscount ?? 0;
+    const discountedTotal = (item.price - (item.discount || 0)) * item.quantity - lineOffer;
     const variantLine = [item.size, item.color].filter(Boolean).join(' / ');
+    const offerLine = lineOffer > 0 ? `<br><span style="font-size:11px;">${offerName(item.offerId)}: -${lineOffer.toFixed(2)}</span>` : '';
     return `<tr>
-      <td style="padding:7px 0;font-size:13px;border-bottom:1px dotted #bbb;vertical-align:top;line-height:1.4;"><strong>${item.name}</strong>${variantLine ? `<br><span style="font-size:11px;color:#555;">${variantLine}</span>` : ''}</td>
+      <td style="padding:7px 0;font-size:13px;border-bottom:1px dotted #bbb;vertical-align:top;line-height:1.4;"><strong>${item.name}</strong>${variantLine ? `<br><span style="font-size:11px;color:#555;">${variantLine}</span>` : ''}${offerLine}</td>
       <td style="padding:7px 3px;text-align:right;font-size:13px;border-bottom:1px dotted #bbb;vertical-align:top;">${item.price.toFixed(2)}</td>
       <td style="padding:7px 3px;text-align:center;font-size:13px;border-bottom:1px dotted #bbb;vertical-align:top;">${item.quantity}</td>
       <td style="padding:7px 0;text-align:right;font-size:13px;border-bottom:1px dotted #bbb;vertical-align:top;">${discountedTotal.toFixed(2)}</td>
@@ -143,6 +148,7 @@ ${STORE_HEADER(logoUrl, branchAddress, branchPhone)}
 
 <table class="totals">
   <tr><td class="lbl">Sub Total</td><td class="val">${fmtRs(sale.subtotal)}</td></tr>
+  ${offerDiscount > 0 ? `<tr><td class="lbl">Offers (${(sale.appliedOffers ?? []).map(a => a.name).join(', ')})</td><td class="val">${fmtRs(offerDiscount)}</td></tr>` : ''}
   <tr><td class="lbl">Discount ${discountPercent}%</td><td class="val">${fmtRs(sale.discount)}</td></tr>
 </table>
 

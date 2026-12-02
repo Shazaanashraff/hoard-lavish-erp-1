@@ -1,10 +1,11 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Settings as SettingsIcon, Users, Database, Shield, Tag, Save, Upload, Download, Trash2, Plus, Edit2, CheckCircle, AlertTriangle, X, Lock, FileSpreadsheet, FileDown, PackagePlus, Printer, MessageSquare } from 'lucide-react';
+import { Settings as SettingsIcon, Users, Database, Shield, Tag, Save, Upload, Download, Trash2, Plus, Edit2, CheckCircle, AlertTriangle, X, Lock, FileSpreadsheet, FileDown, PackagePlus, Printer, MessageSquare, Tag as TagIcon } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { User, Role, Product } from '../types';
 import { normalizeBranchName, isMountLaviniaBranch, getThermalPrinterForBranch, MOUNT_LAVINIA_DEFAULT_PRINTER } from '../utils/branch';
 import { parseCSV, CSV_COLUMNS, CSV_REQUIRED, CSV_SAMPLE } from '../utils/csv';
 import SenderIdVerifier from './sms/SenderIdVerifier';
+import OffersManager from './Offers/OffersManager';
 
 const Settings: React.FC = () => {
   const {
@@ -17,7 +18,7 @@ const Settings: React.FC = () => {
   } = useStore();
   const isAdmin = currentUser?.role === 'ADMIN';
 
-  const [activeTab, setActiveTab] = useState<'GENERAL' | 'USERS' | 'SMS' | 'DATA' | 'IMPORT'>('GENERAL');
+  const [activeTab, setActiveTab] = useState<'GENERAL' | 'USERS' | 'OFFERS' | 'SMS' | 'DATA' | 'IMPORT'>('GENERAL');
   
   // User Management State
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
@@ -325,6 +326,7 @@ const Settings: React.FC = () => {
         <div className="py-4">
            <TabButton id="GENERAL" label="General" icon={SettingsIcon} />
            <TabButton id="USERS" label="Users & Roles" icon={Users} />
+           <TabButton id="OFFERS" label="Offers" icon={TagIcon} />
            <TabButton id="SMS" label="SMS" icon={MessageSquare} />
            <TabButton id="IMPORT" label="Import Products" icon={PackagePlus} />
            <TabButton id="DATA" label="Backup & Restore" icon={Database} />
@@ -339,6 +341,7 @@ const Settings: React.FC = () => {
         <div className="flex gap-2 overflow-x-auto">
           <TabPill id="GENERAL" label="General" icon={SettingsIcon} />
           <TabPill id="USERS" label="Users &amp; Roles" icon={Users} />
+          <TabPill id="OFFERS" label="Offers" icon={TagIcon} />
           <TabPill id="SMS" label="SMS" icon={MessageSquare} />
           <TabPill id="IMPORT" label="Import" icon={PackagePlus} />
           <TabPill id="DATA" label="Backup" icon={Database} />
@@ -527,6 +530,8 @@ const Settings: React.FC = () => {
         )}
 
         {/* SMS TAB */}
+        {activeTab === 'OFFERS' && <OffersManager />}
+
         {activeTab === 'SMS' && (
           <div className="max-w-2xl">
             <h3 className="text-lg font-bold text-slate-900 mb-1">SMS (text.lk)</h3>

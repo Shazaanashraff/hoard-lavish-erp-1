@@ -43,6 +43,46 @@ export interface Product {
 export interface CartItem extends Product {
   quantity: number;
   discount?: number;
+  // Offer savings on this whole line (NOT per unit — exact to the cent). Set at
+  // checkout from utils/offers.evaluateOffers; never stored in the live cart.
+  offerDiscount?: number;
+  offerId?: string;
+}
+
+export type OfferType = 'BUY_X_GET_Y' | 'PERCENT_OFF' | 'FIXED_OFF' | 'BUNDLE_PRICE' | 'BUY_A_GET_B';
+
+/** An admin-defined promotion (Settings → Offers). See utils/offers.ts for the rules. */
+export interface Offer {
+  id: string;
+  name: string;
+  description: string;
+  type: OfferType;
+  buyQty: number;        // BUY_X_GET_Y / BUY_A_GET_B
+  getQty: number;        // BUY_X_GET_Y / BUY_A_GET_B
+  discountPct: number;   // % off the "get" units (100 = free); also PERCENT_OFF's percent
+  amount: number;        // FIXED_OFF: amount off each unit
+  bundleQty: number;     // BUNDLE_PRICE
+  bundlePrice: number;   // BUNDLE_PRICE
+  productIds: string[];      // qualifying ("buy") products — every ticked variant
+  getProductIds: string[];   // BUY_A_GET_B only: the free / discounted products
+  branchIds: string[] | null; // null or [] = all branches
+  startDate: string;     // YYYY-MM-DD, inclusive
+  endDate: string;       // YYYY-MM-DD, inclusive
+  isPaused: boolean;
+  priority: number;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+/** Snapshot of an offer as applied to a sale (sales.applied_offers). */
+export interface AppliedOffer {
+  offerId: string;
+  name: string;
+  discount: number;      // total saved on this bill by this offer
+  units: number;         // units that took part
+  freeUnits: number;     // units given free / discounted ("get" units); 0 for % / fixed / bundle
+  rule: Pick<Offer, 'type' | 'buyQty' | 'getQty' | 'discountPct' | 'amount' | 'bundleQty' | 'bundlePrice' | 'productIds' | 'getProductIds' | 'priority'>;
 }
 
 export interface ExchangeLineItem extends CartItem {
@@ -55,6 +95,9 @@ export interface ExchangeLineItem extends CartItem {
   manualReturnUnitPrice?: number;
   unitItemDiscount?: number;
   unitBillDiscountShare?: number;
+  // Per-unit offer adjustment (re-pricing of what the customer keeps — see
+  // utils/offers.computeExchangeOfferAdjustment). Already folded into effectiveUnitPrice.
+  unitOfferDiscount?: number;
   effectiveUnitPrice?: number;
   lineEffectiveTotal?: number;
 }
@@ -77,7 +120,9 @@ export interface SalesRecord {
   date: string; // ISO string
   items: CartItem[];
   subtotal: number;
-  discount: number;
+  discount: number;       // manual discounts only (item + bill)
+  offerDiscount?: number; // offer savings; totalAmount = subtotal − discount − offerDiscount
+  appliedOffers?: AppliedOffer[];
   tax: number;
   totalAmount: number;
   totalCost: number;
@@ -338,7 +383,8 @@ export type OfflineOperationType =
   | 'ADD_USER'
   | 'UPDATE_USER'
   | 'DELETE_USER'
-  | 'UPDATE_SETTINGS';
+  | 'UPDATE_SETTINGS'
+  | 'UPSERT_OFFER';
 
 export type OfflineOperationStatus = 'PENDING' | 'SYNCING' | 'FAILED';
 

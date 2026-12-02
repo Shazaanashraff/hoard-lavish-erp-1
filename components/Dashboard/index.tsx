@@ -437,6 +437,7 @@ const Dashboard: React.FC = () => {
     const allCashTotal = cashTotal + exchangeCash;
 
     const totalSalesRevenue  = salesData.reduce((s: number, x: any) => s + x.totalAmount, 0);
+    const totalOfferDiscount = salesData.reduce((s: number, x: any) => s + (x.offerDiscount ?? 0), 0);
     const exchangeNet         = filteredExchanges.reduce((s, e) => s + e.difference, 0);
     const grossSales          = totalSalesRevenue + exchangeNet;
     const txCount             = salesData.length + filteredExchanges.length;
@@ -526,8 +527,42 @@ const Dashboard: React.FC = () => {
       footStyles: { fillColor: [241, 245, 249], fontStyle: 'bold', fontSize: 11 }
     });
 
+    // ── Offers ── (only when an offer was used). Already inside TOTAL SALES —
+    // sales store the amount actually paid; this shows what the offers gave away.
+    const offerStats = new Map<string, { name: string; bills: number; units: number; freeUnits: number; discount: number }>();
+    salesData.forEach((s: any) => (s.appliedOffers ?? []).forEach((a: any) => {
+      const row = offerStats.get(a.offerId) ?? { name: a.name, bills: 0, units: 0, freeUnits: 0, discount: 0 };
+      row.bills += 1;
+      row.units += Number(a.units ?? 0);
+      row.freeUnits += Number(a.freeUnits ?? 0);
+      row.discount += Number(a.discount ?? 0);
+      offerStats.set(a.offerId, row);
+    }));
+    let afterSalesY = (doc as any).lastAutoTable.finalY + 10;
+    if (offerStats.size > 0) {
+      const offerRows = [...offerStats.values()].map(r => [r.name, String(r.bills), String(r.units), String(r.freeUnits || '—'), fmtCurrency(r.discount)]);
+      doc.setFontSize(13);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text('Offers', 14, afterSalesY);
+      doc.setDrawColor(200, 200, 200);
+      doc.line(14, afterSalesY + 3, pageWidth - 14, afterSalesY + 3);
+      autoTable(doc, {
+        startY: afterSalesY + 7,
+        head: [['Offer', 'Bills', 'Items in offer', 'Free items', 'Discount given']],
+        body: offerRows,
+        theme: 'striped',
+        styles: { fontSize: 9.5, cellPadding: 3 },
+        headStyles: { fillColor: [180, 83, 9], textColor: 255, fontStyle: 'bold' },
+        columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' } },
+        margin: { left: 14, right: 14 },
+        foot: [[{ content: 'TOTAL OFFER DISCOUNTS', colSpan: 4, styles: { fontStyle: 'bold' } }, { content: fmtCurrency(totalOfferDiscount), styles: { halign: 'right', fontStyle: 'bold' } }]],
+        footStyles: { fillColor: [241, 245, 249], fontStyle: 'bold', fontSize: 10.5 },
+      });
+      afterSalesY = (doc as any).lastAutoTable.finalY + 10;
+    }
+
     // ── Expenses Breakdown ──
-    const afterSalesY = (doc as any).lastAutoTable.finalY + 10;
     doc.setFontSize(13);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(30, 41, 59);
@@ -580,6 +615,7 @@ const Dashboard: React.FC = () => {
       ['Total Sales', fmtCurrency(grossSales)],
       ['Less: Expenses', `- ${fmtCurrency(totalExpenses)}`],
       ['Net Sales', fmtCurrency(netSales)],
+      ...(totalOfferDiscount > 0 ? [['Offer Discounts Given (already in Total Sales)', fmtCurrency(totalOfferDiscount)]] : []),
       ['', ''],
       ['Total Transactions', txCount.toString()],
       ['Total Items Sold', totalItemsSold.toString()],
@@ -774,6 +810,9 @@ const Dashboard: React.FC = () => {
 
   // --- Edit Sale Handlers ---
   const handleEditSale = (sale: SalesRecord) => {
+    // Editing re-saves the bill without its offer snapshot, which would silently
+    // change what the customer paid. Offer sales go through Exchange / Return.
+    if ((sale.offerDiscount ?? 0) > 0) return;
     setEditingSale(sale);
     setEditCart([...sale.items]);
     setEditDiscount(sale.discount);
@@ -1687,7 +1726,9 @@ const Dashboard: React.FC = () => {
                 <div className="flex gap-2 mt-3">
                   <button
                     onClick={() => handleEditSale(sale)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 bg-amber-500 text-white px-3 py-2 rounded-lg text-xs font-bold hover:bg-amber-600 transition-colors"
+                    disabled={(sale.offerDiscount ?? 0) > 0}
+                    title={(sale.offerDiscount ?? 0) > 0 ? 'This sale used an offer — use Exchange / Return in POS instead of editing' : undefined}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 bg-amber-500 text-white px-3 py-2 rounded-lg text-xs font-bold hover:bg-amber-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Edit2 size={12} /> Edit
                   </button>
@@ -1727,7 +1768,9 @@ const Dashboard: React.FC = () => {
                       <div className="flex items-center justify-center gap-2">
                         <button
                           onClick={() => handleEditSale(sale)}
-                          className="inline-flex items-center gap-1.5 bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-amber-600 transition-colors"
+                          disabled={(sale.offerDiscount ?? 0) > 0}
+                          title={(sale.offerDiscount ?? 0) > 0 ? 'This sale used an offer — use Exchange / Return in POS instead of editing' : undefined}
+                          className="inline-flex items-center gap-1.5 bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-amber-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Edit2 size={12} /> Edit
                         </button>

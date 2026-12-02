@@ -21,6 +21,7 @@ export const getEffectiveLineTotal = (item: ExchangeLineItem, quantity: number):
   }
   const unitItemDiscount = Math.max(0, item.unitItemDiscount ?? item.discount ?? 0);
   const unitBillDiscountShare = Math.max(0, item.unitBillDiscountShare ?? 0);
-  const fallbackUnit = Math.max(0, item.price - unitItemDiscount - unitBillDiscountShare);
+  const unitOfferDiscount = Math.max(0, item.unitOfferDiscount ?? 0);
+  const fallbackUnit = Math.max(0, item.price - unitItemDiscount - unitBillDiscountShare - unitOfferDiscount);
   return round2(Math.max(0, item.effectiveUnitPrice ?? fallbackUnit) * qty);
 };

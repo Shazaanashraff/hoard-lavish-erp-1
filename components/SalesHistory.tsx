@@ -1094,6 +1094,11 @@ const SalesHistory: React.FC = () => {
                               {[item.size ? `Size: ${item.size}` : '', item.color ? `Color: ${item.color}` : ''].filter(Boolean).join(' • ')}
                             </div>
                           )}
+                          {(item.offerDiscount ?? 0) > 0 && (
+                            <div style={{ fontSize: 11, color: '#047857', marginTop: 2 }}>
+                              {(selectedSale.appliedOffers ?? []).find(a => a.offerId === item.offerId)?.name ?? 'Offer'}: -{fmtCurrency(item.offerDiscount ?? 0)}
+                            </div>
+                          )}
                         </td>
                         <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'right', color: '#64748b' }}>{item.quantity}</td>
                         <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'right', color: '#64748b' }}>{fmtCurrency(item.price)}</td>
@@ -1108,6 +1113,11 @@ const SalesHistory: React.FC = () => {
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#64748b', padding: '4px 0' }}>
                     <span>Subtotal</span><span>{fmtCurrency(selectedSale.subtotal)}</span>
                   </div>
+                  {(selectedSale.offerDiscount ?? 0) > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#047857', padding: '4px 0' }}>
+                      <span>Offers ({(selectedSale.appliedOffers ?? []).map(a => a.name).join(', ')})</span><span>-{fmtCurrency(selectedSale.offerDiscount ?? 0)}</span>
+                    </div>
+                  )}
                   {selectedSale.discount > 0 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#64748b', padding: '4px 0' }}>
                       <span>Discount</span><span>-{fmtCurrency(selectedSale.discount)}</span>

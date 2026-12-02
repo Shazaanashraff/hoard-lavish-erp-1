@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { Search, Plus, Minus, Trash2, CreditCard, Banknote, UserPlus, User, X, ScanBarcode, Printer, CheckCircle, Store, ArrowRightLeft, RotateCcw, ArrowLeft, ShoppingCart, Camera } from 'lucide-react';
+import { Search, Plus, Minus, Trash2, CreditCard, Banknote, UserPlus, User, X, ScanBarcode, Printer, CheckCircle, Store, ArrowRightLeft, RotateCcw, ArrowLeft, ShoppingCart, Camera, Tag } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { fetchSales } from '../../services/supabaseService';
-import { Product, Customer, SalesRecord, CartItem, ExchangeRecord, ExchangeLineItem } from '../../types';
+import { Product, Customer, SalesRecord, CartItem, ExchangeRecord, ExchangeLineItem, Offer } from '../../types';
+import { evaluateOffers, isOfferLive, getCartOfferCandidates, getOfferProgress, describeOffer, toOfferRule, localDateString, computeExchangeOfferAdjustment, rulesFromAppliedOffers, spreadAmount, offerProductIds } from '../../utils/offers';
 import { parseBusinessDate } from '../../utils/dateTime';
 import { buildSaleReceiptHtml, buildExchangeReceiptHtml, openReceiptWindow } from '../../utils/receiptHtml';
 import { fmtCurrency } from '../../utils/formatters';
@@ -16,7 +17,7 @@ type DiscountMode = 'amount' | 'percentage';
 type ExchangeSettlementMethod = 'Cash' | 'Card' | 'PayHere' | 'Online Transfer' | 'MintPay' | 'Cash+Card';
 
 const POS: React.FC = () => {
-  const { products, customers, cart, exchangeHistory, addToCart, removeFromCart, updateCartItemDiscount, updateCartQuantity, completeSale, completeExchange, clearCart, addCustomer, loadCustomers, adjustStock, currentBranch, currentUser, settings, branches, assignedBranchId } = useStore();
+  const { products, customers, cart, exchangeHistory, offers, addToCart, removeFromCart, updateCartItemDiscount, updateCartQuantity, completeSale, completeExchange, clearCart, addCustomer, loadCustomers, adjustStock, currentBranch, currentUser, settings, branches, assignedBranchId } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
   // Keep a ref in sync with barcodeInput so the submit handler always reads
@@ -39,6 +40,10 @@ const POS: React.FC = () => {
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'Cash' | 'Card' | 'COD' | 'PayHere' | 'Online Transfer' | 'MintPay' | 'Cash+Card'>('Cash');
   const [splitCashAmount, setSplitCashAmount] = useState<number>(0);
   const [splitCardAmount, setSplitCardAmount] = useState<number>(0);
+
+  // Offers the cashier pressed "Apply" on for the current cart. Offers are never
+  // applied automatically — an unapplied offer card is simply ignored.
+  const [appliedOfferIds, setAppliedOfferIds] = useState<string[]>([]);
 
   // Customer search in checkout
   const [customerSearch, setCustomerSearch] = useState('');
@@ -453,15 +458,52 @@ const POS: React.FC = () => {
     );
   }, [customers, customerSearch]);
 
+  // Offers — recomputed from the cart every render, never stored on cart lines,
+  // so quantity edits can't leave a stale discount behind. Expired / paused
+  // offers drop out of the candidates, which also un-applies them.
+  const offerLines = useMemo(() => cart.map(i => ({ id: i.id, price: i.price, quantity: i.quantity })), [cart]);
+  const cartOfferCandidates = useMemo(
+    () => getCartOfferCandidates(offers, offerLines, currentBranch.id, localDateString()),
+    [offers, offerLines, currentBranch.id]
+  );
+  const offerResult = useMemo(
+    () => evaluateOffers(offerLines, cartOfferCandidates.filter(o => appliedOfferIds.includes(o.id)).map(toOfferRule)),
+    [offerLines, cartOfferCandidates, appliedOfferIds]
+  );
+  const offerDiscountTotal = offerResult.total;
+  // Every product in a live offer at this branch — for the "OFFER" tag on grid cards.
+  const liveOfferProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    const today = localDateString();
+    offers.filter(o => isOfferLive(o, currentBranch.id, today)).forEach(o => offerProductIds(o).forEach(id => ids.add(id)));
+    return ids;
+  }, [offers, currentBranch.id]);
+  const offerPerUnit = (item: CartItem) => item.quantity > 0 ? (offerResult.lines[item.id]?.offerDiscount ?? 0) / item.quantity : 0;
+
+  useEffect(() => {
+    if (cart.length === 0 && appliedOfferIds.length > 0) setAppliedOfferIds([]);
+  }, [cart.length, appliedOfferIds.length]);
+
+  // Manual discounts sit on top of the offer price — clamp any that would now
+  // push a line below zero (e.g. a discount typed before the offer was applied).
+  useEffect(() => {
+    cart.forEach(item => {
+      const maxManual = Math.max(0, item.price - offerPerUnit(item));
+      if ((item.discount || 0) > maxManual + 0.001) updateCartItemDiscount(item.id, maxManual);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offerResult]);
+
   // Billing Calculations — 4. Remove tax
   const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const itemDiscountsTotal = cart.reduce((sum, item) => sum + ((item.discount || 0) * item.quantity), 0);
-  const subtotalAfterItemDiscounts = Math.max(0, subtotal - itemDiscountsTotal);
+  const subtotalAfterItemDiscounts = Math.max(0, subtotal - offerDiscountTotal - itemDiscountsTotal);
   const additionalDiscountAmount = billDiscountMode === 'percentage'
     ? (subtotalAfterItemDiscounts * billDiscountValue) / 100
     : billDiscountValue;
+  // Manual discounts only (item + bill); offer savings are tracked separately.
   const totalDiscount = itemDiscountsTotal + additionalDiscountAmount;
-  const total = Math.max(0, subtotal - totalDiscount);
+  const total = Math.max(0, subtotal - offerDiscountTotal - totalDiscount);
   const splitEnteredTotal = splitCashAmount + splitCardAmount;
   const splitRemaining = total - splitEnteredTotal;
 
@@ -589,7 +631,7 @@ const POS: React.FC = () => {
     const maxAdditionalDiscount = Math.max(0, subtotalAfterItemDiscounts);
     const discountAsAmount = Math.min(rawDiscountAsAmount, maxAdditionalDiscount);
     const totalDiscountWithNew = itemDiscountsTotal + discountAsAmount;
-    const discountedTotal = Math.max(0, subtotal - totalDiscountWithNew);
+    const discountedTotal = Math.max(0, subtotal - offerDiscountTotal - totalDiscountWithNew);
     const normalizedValue = mode === 'percentage'
       ? (subtotalAfterItemDiscounts > 0 ? (discountAsAmount / subtotalAfterItemDiscounts) * 100 : 0)
       : discountAsAmount;
@@ -625,8 +667,9 @@ const POS: React.FC = () => {
     const rawDiscountPerUnit = mode === 'percentage'
       ? (item.price * sanitizedInput) / 100
       : sanitizedInput;
-    const discountPerUnit = Math.min(rawDiscountPerUnit, item.price);
-    const discountedUnitPrice = Math.max(0, item.price - discountPerUnit);
+    // Applied after any offer on this line, so cap at the offer price.
+    const discountPerUnit = Math.min(rawDiscountPerUnit, Math.max(0, item.price - offerPerUnit(item)));
+    const discountedUnitPrice = Math.max(0, item.price - offerPerUnit(item) - discountPerUnit);
     const normalizedDiscountPerUnit = Math.max(0, discountPerUnit);
 
     if (discountedUnitPrice < item.costPrice) {
@@ -637,6 +680,55 @@ const POS: React.FC = () => {
     }
 
     updateCartItemDiscount(productId, normalizedDiscountPerUnit);
+  };
+
+  // "Apply" on an offer card. For buy-X-get-Y it also adds the free units of the
+  // last-scanned qualifying item (cashier can swap the size by scanning another).
+  const handleApplyOffer = (offer: Offer) => {
+    setAppliedOfferIds(prev => prev.includes(offer.id) ? prev : [...prev, offer.id]);
+    const missing = getOfferProgress(offer, offerLines).missingGetUnits;
+    if (missing <= 0) return;
+
+    const freeStock = (p: Product) => (p.branchStock[currentBranch.id] || 0) - (cart.find(i => i.id === p.id)?.quantity ?? 0);
+
+    if (offer.type === 'BUY_X_GET_Y') {
+      const target = [...cart].reverse().find(i => offer.productIds.includes(i.id));
+      const product = target && products.find(p => p.id === target.id);
+      if (!target || !product) return;
+      const canAdd = Math.max(0, Math.min(missing, freeStock(product)));
+      if (canAdd > 0) updateCartQuantity(target.id, target.quantity + canAdd);
+      if (canAdd < missing) {
+        setAlertPopup({
+          message: `Only ${canAdd} more "${target.name}" in stock. Scan another size/colour for the remaining ${missing - canAdd} offer item${missing - canAdd > 1 ? 's' : ''}.`,
+          type: 'warning',
+        });
+      }
+      return;
+    }
+
+    if (offer.type === 'BUY_A_GET_B') {
+      const options = offer.getProductIds
+        .map(id => products.find(p => p.id === id))
+        .filter((p): p is Product => !!p && freeStock(p) > 0);
+      if (options.length === 1) {
+        const p = options[0];
+        const inCart = cart.find(i => i.id === p.id);
+        const canAdd = Math.min(missing, freeStock(p));
+        if (inCart) updateCartQuantity(p.id, inCart.quantity + canAdd);
+        else {
+          handleAddToCart(p);
+          // addToCart adds one; top up in the next tick once the line exists.
+          if (canAdd > 1) setTimeout(() => updateCartQuantity(p.id, canAdd), 0);
+        }
+        return;
+      }
+      setAlertPopup({
+        message: options.length === 0
+          ? 'None of the free items for this offer are in stock at this branch.'
+          : `Scan the free item${missing > 1 ? 's' : ''} (${missing}): ${[...new Set(options.map(p => p.name.split(' — ')[0]))].slice(0, 3).join(', ')}`,
+        type: 'warning',
+      });
+    }
   };
 
   const handleCheckout = () => {
@@ -668,9 +760,11 @@ const POS: React.FC = () => {
       selectedCustomer?.id,
       selectedPaymentMethod === 'Cash+Card'
         ? { cashAmount: splitCashAmount, cardAmount: splitCardAmount }
-        : undefined
+        : undefined,
+      offerResult.total > 0 ? offerResult : undefined
     );
     setLastSale(sale);
+    setAppliedOfferIds([]);
     setIsInvoiceOpen(false);
     setSelectedCustomer(null);
     dismissBack();
@@ -971,14 +1065,59 @@ const POS: React.FC = () => {
     };
   });
 
-  const returnedTotal = returnedItems.reduce((sum, i) => sum + getEffectiveLineTotal(i, i.quantity), 0)
+  // Offers on the original sale: re-price what the customer keeps (utils/offers.ts).
+  // Returning 1 of 2 BOGO pants refunds 0 — the pant they keep now costs full price.
+  // New items from the same offer (a size swap) stay inside the bundle.
+  const saleOfferRules = useMemo(() => rulesFromAppliedOffers(selectedExchangeSale?.appliedOffers), [selectedExchangeSale]);
+  const saleOfferProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    saleOfferRules.forEach(r => offerProductIds(r).forEach(id => ids.add(id)));
+    return ids;
+  }, [saleOfferRules]);
+  const exchangeOfferAdjustment = useMemo(() => {
+    if (!selectedExchangeSale || saleOfferRules.length === 0) return { returnAdjustment: 0, newItemsDiscount: 0 };
+    const saleId = selectedExchangeSale.id;
+    return computeExchangeOfferAdjustment({
+      saleItems: selectedExchangeSale.items.map(i => ({ id: i.id, price: i.price, quantity: i.quantity })),
+      rules: saleOfferRules,
+      priorReturnedByIndex: selectedExchangeSale.items.map((_, idx) => linkedReturnedQtyByLine.get(`${saleId}:${idx}`) || 0),
+      returningByIndex: selectedExchangeSale.items.map((_, idx) => returnedItems
+        .filter(r => r.sourceSaleId === saleId && r.sourceSaleItemIndex === idx)
+        .reduce((sum, r) => sum + r.quantity, 0)),
+      newItems: exchangeNewItems.map(i => ({ id: i.id, price: i.price, quantity: i.quantity })),
+    });
+  }, [selectedExchangeSale, saleOfferRules, linkedReturnedQtyByLine, returnedItems, exchangeNewItems]);
+
+  // Fold an offer adjustment into the lines it belongs to, exact to the cent.
+  const applyOfferShares = <T extends ExchangeLineItem>(lines: T[], amount: number, baseTotal: (l: T) => number): T[] => {
+    const priced = lines.map(l => ({ ...l, lineEffectiveTotal: round2(baseTotal(l)) }));
+    if (amount <= 0) return priced;
+    const eligible = priced.map((l, idx) => ({ l, idx })).filter(({ l }) => saleOfferProductIds.has(l.id));
+    const shares = spreadAmount(amount, eligible.map(({ l }) => l.lineEffectiveTotal ?? 0));
+    eligible.forEach(({ l, idx }, k) => {
+      if (shares[k] <= 0) return;
+      const lineTotal = round2((l.lineEffectiveTotal ?? 0) - shares[k]);
+      priced[idx] = {
+        ...l,
+        unitOfferDiscount: round2(shares[k] / l.quantity),
+        effectiveUnitPrice: round2(lineTotal / l.quantity),
+        lineEffectiveTotal: lineTotal,
+      };
+    });
+    return priced;
+  };
+
+  const returnedItemsPriced = applyOfferShares(returnedItems, exchangeOfferAdjustment.returnAdjustment, i => getEffectiveLineTotal(i, i.quantity));
+  const newItemsWithOffers = applyOfferShares(exchangeNewItemsPriced, exchangeOfferAdjustment.newItemsDiscount, i => i.lineEffectiveTotal || getEffectiveLineTotal(i, i.quantity));
+
+  const returnedTotal = returnedItemsPriced.reduce((sum, i) => sum + (i.lineEffectiveTotal ?? 0), 0)
     + noSaleReturnItems.reduce((sum, i) => sum + getEffectiveLineTotal(i, i.quantity), 0);
-  const newItemsTotal = exchangeNewItemsPriced.reduce((sum, i) => sum + (i.lineEffectiveTotal || getEffectiveLineTotal(i, i.quantity)), 0);
+  const newItemsTotal = newItemsWithOffers.reduce((sum, i) => sum + (i.lineEffectiveTotal ?? 0), 0);
   const exchangeDifference = newItemsTotal - returnedTotal;
 
   const handleCompleteExchange = () => {
     const allReturned = [
-      ...returnedItems.map(i => ({ ...i, lineEffectiveTotal: getEffectiveLineTotal(i, i.quantity) })),
+      ...returnedItemsPriced,
       ...noSaleReturnItems.map(i => ({
         ...i,
         effectiveUnitPrice: Math.max(0, i.manualReturnUnitPrice ?? 0),
@@ -1005,7 +1144,7 @@ const POS: React.FC = () => {
         originalInvoiceNumber: selectedExchangeSale?.invoiceNumber,
         originalSale: selectedExchangeSale ?? undefined,
         returnedItems: allReturned,
-        newItems: exchangeNewItemsPriced,
+        newItems: newItemsWithOffers,
         returnedTotal,
         newTotal: newItemsTotal,
         difference: exchangeDifference,
@@ -1199,7 +1338,10 @@ const POS: React.FC = () => {
                   {stock === 0 && (
                     <span className="absolute top-2 right-2 text-[10px] font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full">Out of Stock</span>
                   )}
-                  <h3 className="font-semibold text-slate-800 text-sm mb-1 truncate">{product.name}</h3>
+                  {stock > 0 && liveOfferProductIds.has(product.id) && (
+                    <span className="absolute top-2 right-2 inline-flex items-center gap-0.5 text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full"><Tag size={10} /> OFFER</span>
+                  )}
+                  <h3 className="font-semibold text-slate-800 text-sm mb-1 truncate pr-14">{product.name}</h3>
                   <p className="text-xs text-slate-500 mb-2 font-mono">{product.sku}</p>
                   {variantText && (
                     <p className="text-[11px] text-slate-500 mb-2 line-clamp-1">{variantText}</p>
@@ -1335,8 +1477,15 @@ const POS: React.FC = () => {
                         </div>
                       )}
                     </div>
-                    <p className="text-slate-900 font-bold text-sm ml-2">{fmtCurrency(item.price * item.quantity - (item.discount || 0) * item.quantity)}</p>
+                    <p className="text-slate-900 font-bold text-sm ml-2">{fmtCurrency(item.price * item.quantity - (item.discount || 0) * item.quantity - (offerResult.lines[item.id]?.offerDiscount ?? 0))}</p>
                   </div>
+                  {offerResult.lines[item.id] && (
+                    <div className="flex items-center gap-1.5 mt-1.5 text-xs text-emerald-700">
+                      <Tag size={12} />
+                      <span className="font-medium">{offers.find(o => o.id === offerResult.lines[item.id].offerId)?.name ?? 'Offer'}</span>
+                      <span>-{fmtCurrency(offerResult.lines[item.id].offerDiscount)}</span>
+                    </div>
+                  )}
 
                   {/* Product Discount */}
                   <div className="flex items-center gap-2 mt-2">
@@ -1403,11 +1552,58 @@ const POS: React.FC = () => {
 
         {/* Footer / Calculations — 4. No tax */}
         <div className="p-5 bg-white border-t border-slate-200 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]" style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+          {/* Offers for what's in the cart — only applied when the cashier presses Apply */}
+          {cartOfferCandidates.length > 0 && (
+            <div className="mb-3 space-y-2 max-h-44 overflow-y-auto">
+              {cartOfferCandidates.map(o => {
+                const isApplied = appliedOfferIds.includes(o.id);
+                const progress = getOfferProgress(o, offerLines);
+                const saved = offerResult.applied.find(a => a.offerId === o.id)?.discount ?? 0;
+                return (
+                  <div key={o.id} className={`flex items-center gap-2 p-2 rounded-lg border ${isApplied ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
+                    <Tag size={16} className={isApplied ? 'text-emerald-600 flex-shrink-0' : 'text-amber-600 flex-shrink-0'} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{o.name}</p>
+                      <p className="text-xs text-slate-600">
+                        {describeOffer(o)}
+                        {isApplied && saved > 0 && <span className="text-emerald-700 font-medium"> · saving {fmtCurrency(saved)}</span>}
+                        {progress.hint && <span className="text-slate-500"> · {progress.hint}</span>}
+                      </p>
+                    </div>
+                    {isApplied ? (
+                      <div className="flex gap-1 flex-shrink-0">
+                        {progress.missingGetUnits > 0 && (
+                          <button onClick={() => handleApplyOffer(o)} className="px-2 py-1.5 text-xs font-medium rounded-md bg-emerald-600 text-white hover:bg-emerald-700">
+                            Add {progress.missingGetUnits}
+                          </button>
+                        )}
+                        <button onClick={() => setAppliedOfferIds(prev => prev.filter(id => id !== o.id))} className="px-2 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:bg-white">
+                          Remove
+                        </button>
+                      </div>
+                    ) : (
+                      <button onClick={() => handleApplyOffer(o)} className="px-3 py-1.5 text-xs font-bold rounded-md bg-amber-600 text-white hover:bg-amber-700 flex-shrink-0">
+                        Apply
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <div className="space-y-2 mb-4">
             <div className="flex justify-between text-slate-500 text-sm">
               <span>Subtotal</span>
               <span>{fmtCurrency(subtotal)}</span>
             </div>
+
+            {offerDiscountTotal > 0 && (
+              <div className="flex justify-between text-emerald-600 text-sm">
+                <span>Offers ({offerResult.applied.map(a => a.name).join(', ')})</span>
+                <span>-{fmtCurrency(offerDiscountTotal)}</span>
+              </div>
+            )}
 
             {/* Item discounts */}
             {itemDiscountsTotal > 0 && (
@@ -1448,10 +1644,10 @@ const POS: React.FC = () => {
             )}
 
             {/* Total discounts */}
-            {totalDiscount > 0 && (
+            {totalDiscount + offerDiscountTotal > 0 && (
               <div className="flex justify-between text-slate-700 text-sm font-medium">
                 <span>Total Discount</span>
-                <span>-{fmtCurrency(totalDiscount)}</span>
+                <span>-{fmtCurrency(totalDiscount + offerDiscountTotal)}</span>
               </div>
             )}
           </div>
@@ -1629,6 +1825,12 @@ const POS: React.FC = () => {
                   <span>Subtotal</span>
                   <span>{fmtCurrency(lastSale.subtotal)}</span>
                 </div>
+                {(lastSale.offerDiscount ?? 0) > 0 && (
+                  <div className="flex justify-between text-sm text-emerald-600">
+                    <span>Offers ({(lastSale.appliedOffers ?? []).map(a => a.name).join(', ')})</span>
+                    <span>-{fmtCurrency(lastSale.offerDiscount ?? 0)}</span>
+                  </div>
+                )}
                 {lastSale.discount > 0 && (
                   <div className="flex justify-between text-sm text-emerald-600">
                     <span>Discount</span>
@@ -2001,7 +2203,7 @@ const POS: React.FC = () => {
 
                 {exchangeNewItems.length > 0 && (
                   <div className="space-y-1">
-                    {exchangeNewItemsPriced.map(item => (
+                    {newItemsWithOffers.map(item => (
                       <div key={item.id} className="flex items-center justify-between bg-white p-2 rounded-lg border border-slate-100">
                         <div>
                           <p className="text-sm font-medium text-slate-800">{item.name}</p>
@@ -2083,6 +2285,21 @@ const POS: React.FC = () => {
                     <span>New Items Value</span>
                     <span className="text-emerald-600 font-medium">{fmtCurrency(newItemsTotal)}</span>
                   </div>
+                  {exchangeOfferAdjustment.returnAdjustment > 0 && (
+                    <div className="flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                      <Tag size={14} className="mt-0.5 flex-shrink-0" />
+                      <span>
+                        Offer re-priced: refund reduced by {fmtCurrency(exchangeOfferAdjustment.returnAdjustment)}.
+                        The items the customer keeps no longer qualify for {saleOfferRules.map(r => r.name).join(', ')}, so they are charged at full price.
+                      </span>
+                    </div>
+                  )}
+                  {exchangeOfferAdjustment.newItemsDiscount > 0 && (
+                    <div className="flex items-start gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                      <Tag size={14} className="mt-0.5 flex-shrink-0" />
+                      <span>New items complete the original offer: -{fmtCurrency(exchangeOfferAdjustment.newItemsDiscount)}.</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center pt-3 border-t border-slate-200">
                     <span className="font-bold text-slate-900">{exchangeDifference >= 0 ? 'Customer Pays' : 'Customer Credit/Refund'}</span>
                     <span className={`text-xl font-bold ${exchangeDifference >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>

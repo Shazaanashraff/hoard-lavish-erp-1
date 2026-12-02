@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import bcrypt from 'bcryptjs';
-import { Product, CartItem, SalesRecord, ViewState, Customer, StockMovement, Branch, Supplier, SupplierTransaction, Expense, User, AppSettings, DamagedGood, StockTransfer, StockTransferItem, ExchangeRecord, OfflineQueueItem, OfflinePopupState, OfflineOperationType, CategoryRecord, BrandRecord, SmsCampaign, SmsMessage, SmsSendProgress, SmsSenderVerification, SmsSenderCheckResult } from '../types';
+import { Product, CartItem, SalesRecord, ViewState, Customer, StockMovement, Branch, Supplier, SupplierTransaction, Expense, User, AppSettings, DamagedGood, StockTransfer, StockTransferItem, ExchangeRecord, OfflineQueueItem, OfflinePopupState, OfflineOperationType, CategoryRecord, BrandRecord, Offer, SmsCampaign, SmsMessage, SmsSendProgress, SmsSenderVerification, SmsSenderCheckResult } from '../types';
 import { INITIAL_CATEGORIES, INITIAL_BRANDS, INITIAL_BRANCHES, INITIAL_USERS, INITIAL_SETTINGS } from '../constants';
 import * as db from '../services/supabaseService';
 import { supabase } from '../services/supabaseClient';
@@ -41,6 +41,8 @@ import {
   findActiveBrandByName,
   mergeBrandsLWW,
 } from '../services/localBrands';
+import { loadLocalOffers, saveLocalOffers, mergeOffersLWW, pruneOfferTombstones } from '../services/localOffers';
+import type { OfferEvaluation } from '../utils/offers';
 
 const getTodayDate = (): string => {
   const d = new Date();
@@ -137,7 +139,9 @@ interface StoreContextType {
     paymentMethod: SalesRecord['paymentMethod'],
     discount: number,
     customerId?: string,
-    paymentBreakdown?: { cashAmount?: number; cardAmount?: number }
+    paymentBreakdown?: { cashAmount?: number; cardAmount?: number },
+    // Offers the cashier applied (utils/offers.evaluateOffers on the cart).
+    offerResult?: OfferEvaluation
   ) => SalesRecord;
   updateSale: (originalSale: SalesRecord, updatedItems: CartItem[], discount: number, customerId?: string) => SalesRecord;
   deleteSale: (saleId: string) => Promise<void>;
@@ -159,6 +163,11 @@ interface StoreContextType {
   addBrand: (brand: string) => void;
   removeBrand: (brand: string) => void;
   updateBrand: (oldName: string, newName: string) => Promise<void>;
+
+  // Offers (Settings → Offers). Local-first + offline-queued; soft delete only.
+  offers: Offer[];
+  saveOffer: (offer: Offer) => void;
+  deleteOffer: (id: string) => void;
 
   refreshSuppliers: () => Promise<void>;
   refreshDamagedGoods: () => Promise<void>;
@@ -257,6 +266,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Derived, name-only, active-only views for backward compatibility with every
   // existing consumer that expects categories/brands as plain string[].
   const categories = useMemo(() => activeCategoryNames(categoryRecords), [categoryRecords]);
+  // Includes soft-deleted rows (kept for LWW merging); consumers get `offers` below.
+  const [offerRecords, setOfferRecords] = useState<Offer[]>([]);
+  const offerRecordsRef = useRef<Offer[]>([]);
+  useEffect(() => { offerRecordsRef.current = offerRecords; }, [offerRecords]);
+  const offers = useMemo(() => offerRecords.filter(o => !o.deletedAt), [offerRecords]);
+  // Merge rows (from Supabase, realtime, or a local edit) into state + the local cache.
+  const applyOfferRecords = useCallback((incoming: Offer[]) => {
+    const merged = pruneOfferTombstones(mergeOffersLWW(offerRecordsRef.current, incoming));
+    offerRecordsRef.current = merged;
+    setOfferRecords(merged);
+    void saveLocalOffers(merged);
+  }, []);
   const brands = useMemo(() => activeBrandNames(brandRecords), [brandRecords]);
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => loadLocalSuppliers());
   const [supplierTransactions, setSupplierTransactions] = useState<SupplierTransaction[]>([]);
@@ -328,6 +349,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       case 'UPDATE_USER': return 'Update User';
       case 'DELETE_USER': return 'Delete User';
       case 'UPDATE_SETTINGS': return 'Update Settings';
+      case 'UPSERT_OFFER': return 'Save Offer';
       default: return operation;
     }
   }, []);
@@ -527,6 +549,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       case 'UPDATE_SETTINGS':
         await db.updateSettings(p.updates as Partial<AppSettings>);
         return;
+      case 'UPSERT_OFFER':
+        await db.upsertOffer(p.offer as Offer);
+        return;
       default:
         return;
     }
@@ -623,6 +648,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCategoryRecords(pruneCategoryTombstones(localCats));
       setBrandRecords(pruneBrandTombstones(localBrandsData));
     })();
+    // Offers: same local-first pattern — the POS must be able to apply them offline.
+    void loadLocalOffers().then(local => {
+      setOfferRecords(pruneOfferTombstones(local));
+      void reconcileOffersRef.current();
+    });
 
     // Load from Supabase
     const loadAll = async () => {
@@ -713,6 +743,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Offers is a tiny admin table, so always fetch it whole: a `since` delta would
+  // miss rows because updated_at is stamped by each till's own clock.
+  // Failure (offline, or migration 021 not applied yet) keeps the local copy.
+  const reconcileOffers = useCallback(async () => {
+    if (!useSupabase) return;
+    try {
+      const remote = await db.fetchOffers();
+      if (remote.length > 0) applyOfferRecords(remote);
+    } catch (err) {
+      console.warn('Offers sync skipped', err);
+    }
+  }, [useSupabase, applyOfferRecords]);
+  const reconcileOffersRef = useRef(reconcileOffers);
+  useEffect(() => { reconcileOffersRef.current = reconcileOffers; }, [reconcileOffers]);
+
   const refreshFromSupabase = useCallback(async (): Promise<{ success: boolean; productCount?: number; error?: string }> => {
     if (!useSupabase) return { success: false, error: 'Cloud database not configured. Using local storage only.' };
     try {
@@ -739,6 +784,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const mergedBrands = pruneBrandTombstones(mergeBrandsLWW(brandRecordsRef.current, remoteBrands));
       setBrandRecords(mergedBrands);
       void saveLocalBrands(mergedBrands);
+      void reconcileOffersRef.current();
       setLastSyncTime(new Date());
       setIsCloudConnected(true);
       return { success: true };
@@ -898,6 +944,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }, 1000);
       };
 
+      // Offers: patch the one changed row from the payload — no refetch, no egress.
+      const onOfferEvent = (payload: any) => {
+        const row = payload.eventType === 'DELETE' ? null : payload.new;
+        if (!row?.id) return;
+        applyOfferRecords([db.mapOffer(row)]);
+      };
+
       const channel = supabase
         .channel(`db-sync-${Date.now()}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, onProductsEvent)
@@ -908,6 +961,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         // stock_movements excluded — lazy fetched per-component via fetchStockMovements()
         .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, onEvent)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'brands' }, onEvent)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'offers' }, onOfferEvent)
         // suppliers table excluded — lazy fetched on page open via refreshSuppliers()
         // supplier_transactions excluded — lazy fetched on the Suppliers page
         // damaged_goods excluded — lazy fetched on the Suppliers page via refreshDamagedGoods()
@@ -1504,9 +1558,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     paymentMethod: SalesRecord['paymentMethod'],
     discount: number,
     customerId?: string,
-    paymentBreakdown?: { cashAmount?: number; cardAmount?: number }
+    paymentBreakdown?: { cashAmount?: number; cardAmount?: number },
+    offerResult?: OfferEvaluation
   ): SalesRecord => {
-    const { subtotal, tax, total, totalCost, discount: effDiscount } = calculateCartTotals(cart, discount, 0);
+    const { subtotal, tax, total, totalCost, discount: effDiscount, offerDiscount } =
+      calculateCartTotals(cart, discount, 0, offerResult?.total ?? 0);
+    // Stamp each line with its offer savings (line total) so returns/reports can see it.
+    const saleItems: CartItem[] = cart.map(item => {
+      const line = offerResult?.lines[item.id];
+      return line && line.offerDiscount > 0
+        ? { ...item, offerDiscount: line.offerDiscount, offerId: line.offerId }
+        : { ...item, offerDiscount: undefined, offerId: undefined };
+    });
 
     const customer = customers.find(c => c.id === customerId);
 
@@ -1518,9 +1581,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       id: Math.random().toString(36).substr(2, 9),
       invoiceNumber: generateInvoiceNumber(),
       date: `${localDate}T${String(today.getHours()).padStart(2,'0')}:${String(today.getMinutes()).padStart(2,'0')}:${String(today.getSeconds()).padStart(2,'0')}.000`,
-      items: [...cart],
+      items: saleItems,
       subtotal,
       discount: effDiscount,
+      offerDiscount,
+      appliedOffers: offerDiscount > 0 ? (offerResult?.applied ?? []) : [],
       tax,
       totalAmount: total,
       totalCost,
@@ -2170,6 +2235,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // ============================================================
   // CATEGORY / BRAND ACTIONS
   // ============================================================
+  // ============================================================
+  // OFFERS
+  // ============================================================
+  const saveOffer = (offer: Offer) => {
+    const now = new Date().toISOString();
+    const record: Offer = { ...offer, createdAt: offer.createdAt || now, updatedAt: now };
+    applyOfferRecords([record]);
+    void executeWithOfflineQueue(
+      'UPSERT_OFFER',
+      { offer: record },
+      () => db.upsertOffer(record),
+      { fallback: 'Failed to save offer' }
+    );
+  };
+
+  const deleteOffer = (id: string) => {
+    const existing = offerRecordsRef.current.find(o => o.id === id);
+    if (!existing) return;
+    saveOffer({ ...existing, deletedAt: new Date().toISOString() });
+  };
+
   const addCategory = (category: string) => {
     const trimmed = category.trim();
     if (!trimmed) return;
@@ -2617,7 +2703,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const exportData = () => {
     const data = {
       branches, salesHistory, customers, products, categories, brands,
-      stockHistory, stockTransfers, suppliers, supplierTransactions, expenses, users, settings
+      stockHistory, stockTransfers, suppliers, supplierTransactions, expenses, users, settings,
+      offers: offerRecords,
     };
     return JSON.stringify(data, null, 2);
   };
@@ -2638,6 +2725,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (data.expenses) setExpenses(data.expenses);
         if (data.users) setUsers(data.users);
         if (data.settings) setSettings(data.settings);
+        if (Array.isArray(data.offers)) applyOfferRecords(data.offers as Offer[]);
         return true;
       }
       return false;
@@ -2763,6 +2851,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       addToCart, removeFromCart, updateCartItemDiscount, updateCartQuantity, clearCart,
       completeSale, updateSale, deleteSale, refreshSalesHistory, completeExchange, loadExchangesForPeriod, refreshRecentExchanges, exchangeRefreshCooldownUntil, adjustStock, transferStock, deleteTransfer, refreshTransfers,
       addCategory, removeCategory, updateCategory, addBrand, removeBrand, updateBrand,
+      offers, saveOffer, deleteOffer,
       refreshSuppliers, refreshDamagedGoods, addSupplier, updateSupplier, deleteSupplier, recordSupplierExpense, addSupplierTransaction, updateSupplierTransaction, deleteSupplierTransaction,
       addExpense, deleteExpense,
       addDamagedGood, deleteDamagedGood,

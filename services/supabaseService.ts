@@ -11,3 +11,4 @@ export * from './db/settings';
 export * from './db/inventory';
 export * from './db/transfers';
 export * from './db/sms';
+export * from './db/offers';

@@ -117,3 +117,36 @@ export async function waitForSale(invoice: string): Promise<any> {
   }, { timeout: 20_000 }).toBe(true);
   return row;
 }
+
+/** Settings → Offers → Create offer, as the admin does it (Buy X Get Y on one product group). */
+export async function createBuyXGetYViaUI(
+  page: Page,
+  opts: { name: string; buy: number; get: number; search: string; group: string },
+): Promise<void> {
+  await openView(page, 'Settings');
+  await page.getByRole('button', { name: 'Offers', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Create offer' }).click();
+  await page.getByPlaceholder('Denim BOGO').fill(opts.name);
+  await page.getByLabel('Buy', { exact: true }).fill(String(opts.buy));
+  await page.getByLabel('Get', { exact: true }).fill(String(opts.get));
+  await page.getByPlaceholder('Search name, SKU or barcode').first().fill(opts.search);
+  await page.getByLabel(`Select all variants of ${opts.group}`).first().check();
+  await page.getByRole('button', { name: 'Save offer' }).click();
+  await expect(page.getByText(opts.name, { exact: true })).toBeVisible();
+}
+
+/** Insert an offer straight into the sandbox (fast setup when the form isn't under test). */
+export async function insertOffer(row: Record<string, unknown>): Promise<void> {
+  const now = new Date().toISOString();
+  await sandboxRest('offers', {
+    method: 'POST',
+    body: JSON.stringify({ start_date: todayLocal(), end_date: todayLocal(), created_at: now, updated_at: now, ...row }),
+  });
+}
+
+/** The checkout offer card for `name` (innermost div holding the name and its buttons). */
+export const offerCard = (page: Page, name: string) =>
+  page.locator('div').filter({ hasText: name }).filter({ has: page.getByRole('button', { name: /^(Apply|Remove)$/ }) }).last();
+
+/** en-US money as the app prints it: "LKR 15,000.00". */
+export const lkr = (n: number) => `LKR ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

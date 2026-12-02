@@ -55,6 +55,15 @@ const DbErrorBanner: React.FC = () => {
 
 const OfflinePopupBanner: React.FC = () => {
   const { offlinePopup, dismissOfflinePopup, setView } = useStore();
+  // Close by itself: it sits bottom-right, over the POS "Complete Sale" button,
+  // so leaving it up blocks the next offline sale until someone clicks ✕.
+  const popupId = offlinePopup?.id;
+  React.useEffect(() => {
+    if (!popupId) return;
+    const t = window.setTimeout(dismissOfflinePopup, 6000);
+    return () => window.clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [popupId]);
   if (!offlinePopup) return null;
 
   return (
@@ -69,7 +78,7 @@ const OfflinePopupBanner: React.FC = () => {
           </p>
           <p className="text-sm text-slate-600 mt-1">{offlinePopup.message}</p>
         </div>
-        <button onClick={dismissOfflinePopup} className="text-slate-400 hover:text-slate-700 text-sm">✕</button>
+        <button onClick={dismissOfflinePopup} aria-label="Dismiss" className="text-slate-400 hover:text-slate-700 text-sm">✕</button>
       </div>
       {offlinePopup.variant === 'queued' && (
         <button

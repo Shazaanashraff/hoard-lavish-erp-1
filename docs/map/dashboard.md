@@ -141,3 +141,4 @@ net sales, items sold (sales + exchange `newItems`), avg bill/item, and the ledg
   TOTAL, so cash+card under-reported). Related: Sales Details (`SalesHistory.tsx`) custom "To" date now
   runs to end-of-day and its item revenue nets exchange returns, so it tallies with Dashboard revenue.
 - 2026-12-02 (uncommitted) — offers: Day End Report gains an Offers table + "Offer Discounts Given" line (from `fetchSalesSummary` extended `offer_discount`/`applied_offers`); Edit is disabled for sales that used an offer; top performers weight revenue by net line value (`utils/revenue.ts`).
+- 2026-12-02 — Day End summary label shortened to "Offer Discounts Given" (the long label wrapped in the PDF); covered by `tests/e2e/day-end-report.e2e.ts`.

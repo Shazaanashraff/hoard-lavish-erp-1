@@ -17,9 +17,9 @@ reads fall back to pre-021 columns, so dashboards keep working.
 Live offers are **not** offered on brand-new items picked up during an exchange (only same-offer
 swaps from the original sale are re-priced). Add an Apply card to the exchange "new items" step if needed.
 
-### OFF-03 · P3 · TEST · offline replay, realtime, Day End PDF
-Create → sell → receipt → DB and the BOGO return are covered by `tests/e2e/offers.e2e.ts` (sandbox).
-Still untested: `UPSERT_OFFER` offline replay, offers syncing between tills, the Day End PDF offers table.
+### OFF-03 · P3 · TEST · realtime between tills
+Covered by e2e (sandbox): create → sell → receipt → DB, BOGO return, offline create + sell + sync,
+Day End PDF. Still untested: an offer created on one till appearing live on a second till (realtime).
 
 ### OFF-04 · P3 · UX · `utils/offers.ts` `evaluateOffers`
 A cart line can be split across two offers, but `sale_items.offer_id` stores only the offer that gave

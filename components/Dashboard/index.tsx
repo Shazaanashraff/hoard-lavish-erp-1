@@ -615,7 +615,7 @@ const Dashboard: React.FC = () => {
       ['Total Sales', fmtCurrency(grossSales)],
       ['Less: Expenses', `- ${fmtCurrency(totalExpenses)}`],
       ['Net Sales', fmtCurrency(netSales)],
-      ...(totalOfferDiscount > 0 ? [['Offer Discounts Given (already in Total Sales)', fmtCurrency(totalOfferDiscount)]] : []),
+      ...(totalOfferDiscount > 0 ? [['Offer Discounts Given', fmtCurrency(totalOfferDiscount)]] : []),
       ['', ''],
       ['Total Transactions', txCount.toString()],
       ['Total Items Sold', totalItemsSold.toString()],

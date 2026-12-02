@@ -113,6 +113,17 @@
 
 ## Resolved
 
+- **Offline sales stuck after the internet returns · fixed 2026-12-02** (found by
+  `tests/e2e/offline-offers.e2e.ts`) — the queue auto-sync only ran when `isCloudConnected` changed.
+  A background refresh that failed while offline set it to `false`, and the single refresh on the
+  `online` event did not bring it back, so queued sales stayed in `Offline (n)` until a manual
+  "Sync". Now `context/StoreContext.tsx` tracks `networkOnline` (online/offline events) as an
+  auto-sync dependency, retries the reconnect refresh after 3 s, and a realtime `SUBSCRIBED`
+  sets `isCloudConnected` back to `true`.
+- **"Saved Offline" popup blocked Complete Sale · fixed 2026-12-02** — the popup (`App.tsx`
+  `OfflinePopupBanner`) sits bottom-right over the POS Complete Sale button and never closed by
+  itself; now it closes after 6 s and its ✕ has `aria-label="Dismiss"`.
+
 - **POS-09 (exchange sub-case) · fixed 2026-07-16** — A full-return/exchange (every line of the
   original invoice returned or swapped) used to `DELETE` the original sale from `sales`
   (`components/POS/index.tsx` `shouldVoidSale`, `StoreContext.tsx` `completeExchange`'s

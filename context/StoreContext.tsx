@@ -301,6 +301,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const smsSendingRef = useRef(false);
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
   const [isCloudConnected, setIsCloudConnected] = useState(false);
+  // Browser network state. A dependency of the offline-queue auto-sync: when the
+  // internet returns, queued sales must upload even if isCloudConnected never
+  // flipped (e.g. it stayed true, or the one reconnect refresh failed).
+  const [networkOnline, setNetworkOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
   const [realtimeStatus, setRealtimeStatus] = useState<'CONNECTING' | 'SUBSCRIBED' | 'TIMED_OUT' | 'CLOSED' | 'CHANNEL_ERROR' | null>(null);
   // Mirror of realtimeStatus for use inside the polling interval without re-running
   // the effect. Lets the fallback poll skip work while realtime is live (SUBSCRIBED).
@@ -801,9 +805,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // isCloudConnected flips to true and the auto-sync useEffect can fire.
   useEffect(() => {
     if (!useSupabase) return;
-    const handleOnline = () => { void refreshFromSupabase(); };
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const handleOnline = () => {
+      setNetworkOnline(true);
+      // The first request right after reconnecting can still fail; try again shortly.
+      void refreshFromSupabase().then(r => {
+        if (!r.success) retryTimer = setTimeout(() => { void refreshFromSupabase(); }, 3000);
+      });
+    };
+    const handleOffline = () => setNetworkOnline(false);
     window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [useSupabase, refreshFromSupabase]);
 
   // Debounced refresh to avoid flooding on rapid changes
@@ -972,6 +989,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setRealtimeStatus(status as 'SUBSCRIBED' | 'TIMED_OUT' | 'CLOSED' | 'CHANNEL_ERROR');
           if (status === 'SUBSCRIBED') {
             retryCount = 0;
+            // A live realtime channel proves the database is reachable again.
+            setIsCloudConnected(true);
             // Reconcile quantities missed while disconnected
             db.fetchBranchStock().then(rows => {
               setProducts(prev => {
@@ -2799,9 +2818,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (isSyncingOfflineQueue) return;
     if (offlineQueue.length === 0) return;
     if (!isCloudConnected) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (!networkOnline) return;
     void syncOfflineQueue();
-  }, [useSupabase, isSyncingOfflineQueue, offlineQueue.length, isCloudConnected]);
+  }, [useSupabase, isSyncingOfflineQueue, offlineQueue.length, isCloudConnected, networkOnline]);
 
   const syncData = async (): Promise<{ success: boolean; productCount?: number; error?: string }> => {
     return await refreshFromSupabase();

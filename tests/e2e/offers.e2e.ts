@@ -112,7 +112,8 @@ test('returning 1 pant of a Buy 1 Get 1 bill refunds nothing (the kept pant goes
   await expect.poll(async () => {
     const rows = await sandboxRest<any[]>(`exchanges?original_invoice_number=eq.${invoice}&select=*,exchange_items(*)`);
     exchange = rows[0] ?? null;
-    return !!exchange;
+    // The header and its lines are two separate inserts (docs/fixes/pos.md POS-01) — wait for both.
+    return !!exchange?.exchange_items?.some((i: any) => i.item_type === 'RETURN');
   }, { timeout: 20_000 }).toBe(true);
   expect(Number(exchange.returned_total)).toBe(0);
   expect(Number(exchange.difference)).toBe(0);

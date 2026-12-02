@@ -19,6 +19,8 @@ Read **before** editing a feature, fix in the SAME change:
 - `docs/map/<unit>.md` — how each feature module works + business rules (read this first).
 - `docs/fixes/<unit>.md` — known bugs / atomicity / **egress (primary goal)** / perf / security / tests.
 - `docs/map/_TEMPLATE.md` — the fixed shape every unit doc follows.
+- `docs/SANDBOX.md` — the `sandbox` schema (test mirror of `public`), `npm run dev:sandbox`,
+  `npm run test:e2e`. After adding a migration run `npm run sandbox:build`.
 - `docs/HOW-TO-DOCUMENT-A-UNIT.md` — the process playbook + "units done" checklist + kickoff prompt
   (read first when asked to document a module).
 - **Rule:** when you change a unit's code, update its `docs/map/<unit>.md` in the SAME change; log

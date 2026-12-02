@@ -1,7 +1,9 @@
+-- p_branch_id is last: Postgres rejects a defaulted parameter before required ones
+-- (42P13). Callers pass named args (services/db/sales.ts), so order doesn't matter to them.
 CREATE OR REPLACE FUNCTION fn_sales_daily_totals(
-  p_branch_id UUID DEFAULT NULL,
   p_date_from DATE,
-  p_date_to DATE
+  p_date_to DATE,
+  p_branch_id UUID DEFAULT NULL
 )
 RETURNS TABLE(
   date DATE,

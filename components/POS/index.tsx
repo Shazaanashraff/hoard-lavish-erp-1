@@ -1779,7 +1779,7 @@ const POS: React.FC = () => {
                 </div>
                 <p className="text-slate-400 text-sm mt-1">Invoice #{lastSale.invoiceNumber}</p>
               </div>
-              <button onClick={() => setIsInvoiceOpen(false)} className="text-slate-400 hover:text-white transition-colors">
+              <button onClick={() => setIsInvoiceOpen(false)} aria-label="Close invoice" className="text-slate-400 hover:text-white transition-colors">
                 <X size={24} />
               </button>
             </div>

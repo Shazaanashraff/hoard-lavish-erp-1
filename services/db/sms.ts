@@ -1,4 +1,4 @@
-import { supabase } from '../supabaseClient';
+import { supabase, IS_SANDBOX } from '../supabaseClient';
 import type { SmsCampaign, SmsMessage, SmsSenderVerification, SmsSenderCheckResult } from '../../types';
 import type { SmsRecipient } from '../../utils/sms';
 import { asUuidOrNull } from './shared';
@@ -121,6 +121,8 @@ export interface SendSmsBatchResult {
  * "Edge Function returned a non-2xx status code".
  */
 async function invokeSendSms<T>(body: Record<string, unknown>): Promise<T> {
+    // The edge function works on the public schema and sends real (paid) texts.
+    if (IS_SANDBOX) throw new Error('SMS sending is disabled in the sandbox.');
     const { data, error } = await supabase.functions.invoke('send-sms', { body });
 
     if (error) {

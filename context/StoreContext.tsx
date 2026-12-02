@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { Product, CartItem, SalesRecord, ViewState, Customer, StockMovement, Branch, Supplier, SupplierTransaction, Expense, User, AppSettings, DamagedGood, StockTransfer, StockTransferItem, ExchangeRecord, OfflineQueueItem, OfflinePopupState, OfflineOperationType, CategoryRecord, BrandRecord, Offer, SmsCampaign, SmsMessage, SmsSendProgress, SmsSenderVerification, SmsSenderCheckResult } from '../types';
 import { INITIAL_CATEGORIES, INITIAL_BRANDS, INITIAL_BRANCHES, INITIAL_USERS, INITIAL_SETTINGS } from '../constants';
 import * as db from '../services/supabaseService';
-import { supabase } from '../services/supabaseClient';
+import { supabase, DB_SCHEMA } from '../services/supabaseClient';
 import { calculateCartTotals } from '../utils/cart';
 import { generateInvoiceNumber, generateTransferNumber } from '../utils/generators';
 import { isLikelyConnectivityIssue, extractDbErrorMessage, DbLikeError } from '../utils/errors';
@@ -953,15 +953,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const channel = supabase
         .channel(`db-sync-${Date.now()}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, onProductsEvent)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'product_branch_stock' }, onBranchStockEvent)
+        .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'products' }, onProductsEvent)
+        .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'product_branch_stock' }, onBranchStockEvent)
         // sales + sale_items excluded — lazy fetched per-page via scoped fetchSales()
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'exchanges' }, onExchangeEvent)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'exchange_items' }, onExchangeEvent)
+        .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'exchanges' }, onExchangeEvent)
+        .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'exchange_items' }, onExchangeEvent)
         // stock_movements excluded — lazy fetched per-component via fetchStockMovements()
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, onEvent)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'brands' }, onEvent)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'offers' }, onOfferEvent)
+        .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'categories' }, onEvent)
+        .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'brands' }, onEvent)
+        .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'offers' }, onOfferEvent)
         // suppliers table excluded — lazy fetched on page open via refreshSuppliers()
         // supplier_transactions excluded — lazy fetched on the Suppliers page
         // damaged_goods excluded — lazy fetched on the Suppliers page via refreshDamagedGoods()

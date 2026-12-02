@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# Sandbox mode file holds no secrets (just VITE_DB_SCHEMA) — see docs/SANDBOX.md
+!.env.sandbox
 
 # Logs
 logs
@@ -31,3 +33,4 @@ dist-electron
 
 # Claude Code agent worktrees (local artifacts, never committed)
 .claude/worktrees/
+test-results/

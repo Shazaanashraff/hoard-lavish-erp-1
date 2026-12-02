@@ -9,4 +9,14 @@ if (!supabaseUrl || !supabaseAnonKey) {
     );
 }
 
-export const supabase = createClient(supabaseUrl ?? '', supabaseAnonKey ?? '');
+/**
+ * Which Postgres schema every table / RPC call goes to. `public` is the real shop
+ * data; `sandbox` is the test mirror (docs/SANDBOX.md), selected only by
+ * `npm run dev:sandbox` / the e2e tests via `.env.sandbox`. Shop builds never set it.
+ */
+export const DB_SCHEMA: string = (import.meta.env.VITE_DB_SCHEMA as string | undefined) || 'public';
+export const IS_SANDBOX = DB_SCHEMA !== 'public';
+
+export const supabase = createClient(supabaseUrl ?? '', supabaseAnonKey ?? '', {
+    db: { schema: DB_SCHEMA },
+});

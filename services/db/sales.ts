@@ -38,7 +38,7 @@ export async function completeSaleRPC(sale: SalesRecord): Promise<string> {
     };
 
     const isMissingSignature = (err: any) =>
-        String(err?.message ?? '').includes('Could not find the function public.fn_complete_sale');
+        /Could not find the function \w+\.fn_complete_sale/.test(String(err?.message ?? ''));
 
     const first = await supabase.rpc('fn_complete_sale', payloadWithSplit);
     if (!first.error) return first.data as string;
@@ -73,7 +73,7 @@ export async function voidSaleRPC(saleId: string): Promise<void> {
     if (!error) return;
 
     const message = String(error.message ?? '');
-    if (message.includes('Could not find the function public.fn_void_sale')) {
+    if (/Could not find the function \w+\.fn_void_sale/.test(message)) {
         throw new Error('Database is outdated for sale voiding. Apply migration 009_void_sale.sql in Supabase, then retry.');
     }
 

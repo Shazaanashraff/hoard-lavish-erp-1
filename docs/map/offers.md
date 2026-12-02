@@ -97,10 +97,12 @@ pulls the offer period's sales summary on demand and sums bills/discount/revenue
 | Engine: all 5 types, priority, cents, partial groups | ✅ | `utils/offers.test.ts` |
 | Return / swap re-pricing | ✅ | `utils/offers.test.ts` |
 | Live/status/branch filters, checkout progress hints | ✅ | `utils/offers.test.ts` |
-| POS Apply → sale record (5 × 5,000 B2G3 → 10,000 paid, 7,500 cost) | manual (browser, local mode) | — |
-| Exchange UI with offers, Settings CRUD, offline replay | ❌ | — (OFF-03) |
+| Settings create → POS Apply → receipt → DB row (5 × 5,000 B2G3 → 10,000 paid, 7,500 cost) | ✅ e2e (sandbox) | `tests/e2e/offers.e2e.ts` |
+| Exchange: return 1 of a BOGO bill → refund 0, `unit_offer_discount` saved | ✅ e2e (sandbox) | `tests/e2e/offers.e2e.ts` |
+| Offline replay, realtime between tills, Day End PDF with offers | ❌ | — (OFF-03) |
 
 ---
 
 <!-- changelog: append one line per code change that touched this unit -->
-- 2026-12-02 (uncommitted) — initial implementation + documentation.
+- 2026-12-02 a2e0643 — initial implementation + documentation.
+- 2026-12-02 — e2e coverage against the sandbox schema (docs/SANDBOX.md).

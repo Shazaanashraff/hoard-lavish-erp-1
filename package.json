@@ -15,11 +15,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui",
+    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "test:e2e:ui": "playwright test -c tests/e2e/playwright.config.ts --ui",
     "electron:dev": "concurrently -k \"cross-env BROWSER=none vite\" \"wait-on http://localhost:3000 && electron .\"",
     "electron:preview": "vite build && electron .",
-    "electron:build": "vite build && electron-builder --win --config electron-builder.json"
+    "electron:build": "vite build && electron-builder --win --config electron-builder.json",
+    "dev:sandbox": "vite --mode sandbox --port 3005 --strictPort",
+    "sandbox:build": "node scripts/sandbox-build.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.41.0",

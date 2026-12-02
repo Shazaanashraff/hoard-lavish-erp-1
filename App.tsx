@@ -15,6 +15,7 @@ import LoginPage from './components/LoginPage';
 import UpdateNotification from './components/UpdateNotification';
 import OfflineQueue from './components/OfflineQueue';
 import { pushBack, dismissBack } from './hooks/useBackStack';
+import { IS_SANDBOX, DB_SCHEMA } from './services/supabaseClient';
 
 // Database Error Banner
 const DbErrorBanner: React.FC = () => {
@@ -177,6 +178,11 @@ const Layout: React.FC = () => {
       {/* `min-w-0` stops wide children (the 23 tables) from forcing the whole
           shell wider than the viewport — flex items default to min-width:auto. */}
       <div className="flex-1 flex flex-col min-w-0">
+        {IS_SANDBOX && (
+          <div data-testid="sandbox-banner" className="bg-fuchsia-600 text-white text-xs font-bold text-center py-1 tracking-wide">
+            SANDBOX — test data only (schema "{DB_SCHEMA}"). Nothing here touches the shop's real sales.
+          </div>
+        )}
         <MobileTopBar onMenuClick={openSidebar} />
         <main className="flex-1 flex overflow-hidden relative min-w-0">
           {renderView()}

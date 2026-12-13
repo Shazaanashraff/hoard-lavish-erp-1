@@ -36,6 +36,14 @@ REVOKE EXECUTE ON FUNCTION fn_claim_sms_batch(UUID, INT) FROM anon, authenticate
 REVOKE EXECUTE ON FUNCTION fn_record_sms_results(UUID, JSONB) FROM anon, authenticated;
 
 -- 4. fn_sales_daily_totals (WARN function_search_path_mutable, flagged in sandbox).
---    Pin the search_path like every other RPC. sandbox-build.mjs rewrites this
---    line to the sandbox path.
-ALTER FUNCTION fn_sales_daily_totals(DATE, DATE, UUID) SET search_path = public, pg_temp;
+--    Pin the search_path like every other RPC. sandbox-build.mjs rewrites the
+--    search_path below to the sandbox path. Guarded because the live public
+--    schema doesn't have this function (015 was never applied there, Dec 13 2026).
+DO $$
+DECLARE
+  fn REGPROCEDURE := to_regprocedure(format('%I.fn_sales_daily_totals(date, date, uuid)', current_schema()));
+BEGIN
+  IF fn IS NOT NULL THEN
+    EXECUTE format('ALTER FUNCTION %s SET search_path = public, pg_temp', fn);
+  END IF;
+END $$;

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /** Hard-coded on purpose: no test may ever read or write `public`. */
@@ -13,11 +13,15 @@ export const PANT_34 = 'cc000000-0000-0000-0000-000000000034';
 export const BELT = 'cc000000-0000-0000-0000-0000000000be';
 
 function readEnv(): Record<string, string> {
-  const raw = readFileSync(resolve(process.cwd(), '.env'), 'utf8');
   const env: Record<string, string> = {};
-  for (const line of raw.split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (m) env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+  // .env.sandbox.local (git-ignored) holds the sandbox test device's login.
+  for (const file of ['.env', '.env.sandbox.local']) {
+    const path = resolve(process.cwd(), file);
+    if (!existsSync(path)) continue;
+    for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m) env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+    }
   }
   return env;
 }
@@ -26,13 +30,36 @@ const env = readEnv();
 const BASE = env.VITE_SUPABASE_URL;
 const KEY = env.VITE_SUPABASE_ANON_KEY;
 
+// Since migration 024 the public key alone gets nothing; the tests sign in as
+// the sandbox test device, like the app does (docs/security/device-login.md).
+let deviceToken: Promise<string> | null = null;
+function getDeviceToken(): Promise<string> {
+  deviceToken ??= (async () => {
+    const email = env.VITE_SANDBOX_DEVICE_EMAIL;
+    const password = env.VITE_SANDBOX_DEVICE_PASSWORD;
+    if (!email || !password) {
+      throw new Error('Set VITE_SANDBOX_DEVICE_EMAIL and VITE_SANDBOX_DEVICE_PASSWORD in .env.sandbox.local (docs/security/device-login.md).');
+    }
+    const res = await fetch(`${BASE}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const body = await res.json();
+    if (!res.ok || !body.access_token) throw new Error(`sandbox device sign-in failed → ${res.status}`);
+    return body.access_token as string;
+  })();
+  return deviceToken;
+}
+
 /** PostgREST call pinned to the sandbox schema (Accept-/Content-Profile). */
 export async function sandboxRest<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await getDeviceToken();
   const res = await fetch(`${BASE}/rest/v1/${path}`, {
     ...init,
     headers: {
       apikey: KEY,
-      Authorization: `Bearer ${KEY}`,
+      Authorization: `Bearer ${token}`,
       'Accept-Profile': SCHEMA,
       'Content-Profile': SCHEMA,
       'Content-Type': 'application/json',

@@ -203,6 +203,27 @@ async function handleVerifySender(
   });
 }
 
+// Only a connected shop device may trigger a send or a sender test
+// (docs/security/device-login.md). The public anon key alone is refused: it
+// ships inside the app, so it proves nothing about who is calling. The check
+// runs fn_is_shop_device with the caller's own token, so the database decides,
+// using the same device register as every other request.
+// Deploy this version only after migration 024 (an older app sends the anon key).
+async function rejectUnlessShopDevice(req: Request, supabaseUrl: string): Promise<Response | null> {
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+  const refused = json({ error: 'This device is not connected to the shop. Connect it in the app and try again.' }, 401);
+  if (!anonKey || !token || token === anonKey) return refused;
+
+  const caller = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const { data, error } = await caller.rpc('fn_is_shop_device');
+  if (error || data !== true) return refused;
+  return null;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json({ error: 'Use POST' }, 405);
@@ -223,6 +244,9 @@ Deno.serve(async (req: Request) => {
   } catch {
     return json({ error: 'Body must be JSON' }, 400);
   }
+
+  const notADevice = await rejectUnlessShopDevice(req, supabaseUrl);
+  if (notADevice) return notADevice;
 
   // service_role: fn_claim_sms_batch / fn_record_sms_results are granted
   // to this role only, so delivery results cannot be forged by a client.

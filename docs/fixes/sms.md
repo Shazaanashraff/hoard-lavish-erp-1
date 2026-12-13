@@ -29,6 +29,10 @@ that migration 017 also defers. Read the design notes at the top of
   on an admin/manager role and drop the blanket anon grant. Until then the daily cap and the
   `sms_enabled` switch are the mitigation — **keep both server-side**; do not move either check into
   the client, and do not raise the default cap without a reason.
+- **Status (2026-12-13):** outsiders are shut out in code: device login
+  ([docs/security/device-login.md](../security/device-login.md)) makes the database and `send-sms`
+  refuse anything that isn't a registered shop device. Live once migration 024 runs and the function
+  is redeployed. Still open: any *connected* till can start a campaign, because roles are app-only.
 
 ### SMS-02 · P2 · PERF · `context/StoreContext.tsx` (`runSmsCampaign`)
 - **Problem:** the batch loop is sequential — one `send-sms` invocation at a time, 25 recipients each,
@@ -92,6 +96,9 @@ that migration 017 also defers. Read the design notes at the top of
 - **Impact:** at worst ~5 credits/hour of spam from the store's sender ID to arbitrary numbers, plus
   the cap can be used to *block* a legitimate admin's verification for the rest of the hour.
 - **Fix:** same as SMS-01 — gate the action on a real admin session. Until then, keep the cap low.
+- **Status (2026-12-13):** `send-sms` now refuses callers that aren't shop devices
+  (`rejectUnlessShopDevice`), so the anon key alone can no longer trigger test SMS. Live after 024 +
+  redeploy. The per-role gate is still open, as in SMS-01.
 
 ### SMS-08 · P3 · BUG · `supabase/migrations/020_sms_sender_checks.sql`
 - **Problem:** a sender ID counts as verified from one accepted test forever. If text.lk later revokes

@@ -16,6 +16,8 @@ import UpdateNotification from './components/UpdateNotification';
 import OfflineQueue from './components/OfflineQueue';
 import { pushBack, dismissBack } from './hooks/useBackStack';
 import { IS_SANDBOX, DB_SCHEMA } from './services/supabaseClient';
+import DeviceSetup from './components/DeviceSetup';
+import { getDeviceStatus, onDeviceSignedOut, type DeviceStatus } from './services/deviceAuth';
 
 // Database Error Banner
 const DbErrorBanner: React.FC = () => {
@@ -222,14 +224,44 @@ const AppContent: React.FC = () => {
   return <Layout />;
 };
 
+// The store only starts once this till is signed in as a shop device, so its
+// first fetch and its realtime channels already carry the device's token
+// (docs/security/device-login.md).
+const DeviceGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [status, setStatus] = React.useState<DeviceStatus | 'checking'>('checking');
+
+  React.useEffect(() => {
+    let active = true;
+    getDeviceStatus()
+      .then(s => { if (active) setStatus(s); })
+      .catch(() => { if (active) setStatus('needs-setup'); });
+    const stop = onDeviceSignedOut(() => { if (active) setStatus('needs-setup'); });
+    return () => { active = false; stop(); };
+  }, []);
+
+  if (status === 'checking') {
+    return (
+      <div className="h-screen w-screen bg-slate-50 flex items-center justify-center">
+        <div className="w-10 h-10 border-4 border-slate-200 border-t-slate-700 rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (status === 'needs-setup') {
+    return <DeviceSetup onConnected={() => setStatus('connected')} />;
+  }
+  return <>{children}</>;
+};
+
 const App: React.FC = () => {
   return (
-    <StoreProvider>
-      <DbErrorBanner />
-      <OfflinePopupBanner />
-      <AppContent />
-      <UpdateNotification />
-    </StoreProvider>
+    <DeviceGate>
+      <StoreProvider>
+        <DbErrorBanner />
+        <OfflinePopupBanner />
+        <AppContent />
+        <UpdateNotification />
+      </StoreProvider>
+    </DeviceGate>
   );
 };
 

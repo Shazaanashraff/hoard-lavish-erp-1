@@ -36,8 +36,14 @@ so **running it again = full reset**.
 2. **Settings → API → Exposed schemas** (Data API settings) → add `sandbox` → Save.
    Without this every call fails with `PGRST106` ("schema must be one of …").
 
-Note: like `public`, the sandbox is reachable with the app's anon key — it must only
-ever hold test data.
+3. **Device login** (docs/security/device-login.md): the sandbox replays migration 024, so it
+   only answers a registered shop device. Create a sandbox device account, register it in
+   `device_auth.shop_devices`, and put its login in `.env.sandbox.local` as
+   `VITE_SANDBOX_DEVICE_EMAIL` / `VITE_SANDBOX_DEVICE_PASSWORD`. The app signs in with it
+   automatically in sandbox mode, and the e2e helpers use it for their REST calls. The register
+   lives outside the sandbox schema, so re-running `bootstrap.sql` keeps it.
+
+Note: the sandbox is in the live project — it must only ever hold test data.
 
 ## Daily use
 

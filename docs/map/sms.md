@@ -152,6 +152,12 @@ just those. **Stop sending** calls `fn_cancel_sms_campaign` (QUEUED → SKIPPED)
 - **Test run writes a full campaign to history.** It is a rehearsal of the whole path, not a preview,
   so it appears in History like any other campaign — with `provider_status: 'DryRun'` on each row.
 
+- **`send-sms` only serves shop devices.** It runs `fn_is_shop_device` with the caller's own token
+  and answers 401 otherwise, so the bare anon key is refused
+  ([docs/security/device-login.md](../security/device-login.md)). Deploy it only after migration 024.
+- **The worker RPCs are service_role only for real since 022.** 019's `REVOKE ... FROM PUBLIC` left
+  Supabase's direct anon/authenticated grant on `fn_claim_sms_batch` / `fn_record_sms_results`.
+
 ## Tests
 
 | Path | Covered? | Test file |
@@ -176,3 +182,5 @@ just those. **Stop sending** calls `fn_cancel_sms_campaign` (QUEUED → SKIPPED)
 - 2026-10-09 — sender-ID verification: migration 020 (`sms_sender_checks` + gate in
   `fn_create_sms_campaign`), `verify-sender` action and `gateway.ts` in `send-sms`,
   `SenderIdVerifier` in Settings, verification banner in the composer.
+- 2026-12-13 — security: migration 022 revokes anon/authenticated EXECUTE on the two worker RPCs;
+  `send-sms` refuses callers that aren't shop devices (device login, migrations 023/024).

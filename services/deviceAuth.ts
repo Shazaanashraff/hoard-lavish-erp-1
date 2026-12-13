@@ -36,9 +36,10 @@ export async function getDeviceStatus(): Promise<DeviceStatus> {
 export async function connectDevice(email: string, password: string): Promise<string | null> {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
   if (!error) return null;
+  const message = error.message;
   if (isAuthRetryableFetchError(error)) return 'No internet connection. Connect to the internet and try again.';
-  if (error.message.toLowerCase().includes('invalid login')) return 'That email or password is wrong.';
-  return error.message;
+  if (message.toLowerCase().includes('invalid login')) return 'That email or password is wrong.';
+  return message;
 }
 
 /** Calls back when the device session ends (revoked, refresh token rejected). */

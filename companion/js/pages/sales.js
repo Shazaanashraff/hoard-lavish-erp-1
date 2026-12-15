@@ -1,5 +1,5 @@
 import { TODAY, NOW, META, addDays, dayKey, billsFor, daySummary, findBill, SHOP } from '../data.js';
-import { money, badge, icon, esc, time, dateLong, empty, METHOD } from '../ui.js';
+import { money, icon, esc, time, dateLong, empty, METHOD } from '../ui.js';
 import { state, $, $$, openSheet, share } from '../core.js';
 import { dec, num, exportButtons, wireExport, fileBase } from '../export.js';
 import { openCalendar } from '../calendar.js';
@@ -187,19 +187,26 @@ export function mount(root, ctx) {
 }
 
 /* ───────── bill detail sheet ───────── */
-const lineHtml = (l, { minus = false } = {}) => `<div class="rline"><span class="q">${l.qty}×</span>
-  <span><span class="nm">${esc(l.name)}</span><span class="muted num"> · ${money(l.unit, { decimals: false })}</span>
-  ${l.lineDiscount ? `<br><span class="note-chip">${icon('tag', 'sm')}Discount ${money(l.lineDiscount, { decimals: false })}</span>` : ''}
-  ${l.offer ? `<br><span class="note-chip">${icon('tag', 'sm')}Offer ${money(l.offer, { decimals: false })}</span>` : ''}</span>
-  <span class="num" style="font-weight:600">${minus ? '−' : ''}${money(l.total ?? l.gross, { decimals: false })}</span></div>`;
+// colour / size after the name, unless the POS name already carries them ("Shirt — M")
+const variantOf = (l) => {
+  const parts = String(l.variant || '').split(' / ').filter(Boolean);
+  const name = String(l.name || '').toLowerCase();
+  const rest = parts.filter((p) => !new RegExp(`(^|[^a-z0-9])${p.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(name));
+  return rest.join(' / ');
+};
+const lineHtml = (l, { minus = false, offerName = '' } = {}) => `<div class="rline"><span class="q">${l.qty}×</span>
+  <span><span class="nm">${esc(l.name)}</span>${variantOf(l) ? `<span class="muted"> ${esc(variantOf(l))}</span>` : ''}</span>
+  <span class="num" style="font-weight:600">${minus ? '−' : ''}${money(l.total ?? l.gross, { decimals: false })}</span>
+  ${l.lineDiscount ? `<span class="rline-note"><span>Discount</span><span class="num">${money(-l.lineDiscount, { decimals: false })}</span></span>` : ''}
+  ${l.offer ? `<span class="rline-note gold"><span>${esc(offerName || 'Offer')}</span><span class="num">${money(-l.offer, { decimals: false })}</span></span>` : ''}</div>`;
+
+/** "1:51 pm · Card · Main branch": the quiet line under the bill number. */
+const sheetMeta = (b, pay) =>
+  `<p class="sheet-meta">${[time(b.at), pay, b.branchName].filter(Boolean).map(esc).join(' · ')}</p>`;
 
 function exchangeHtml(b) {
   return `
-    <div style="display:flex;flex-wrap:wrap;gap:8px">
-      ${badge('Exchange', 'warn', 'swap')}
-      ${b.total ? badge(METHOD[b.payments[0].method].label, '', METHOD[b.payments[0].method].icon) : badge('Even swap', 'ok', 'check')}
-      ${badge(time(b.at), '', 'clock')}
-    </div>
+    ${sheetMeta(b, b.total ? `Exchange · ${METHOD[b.payments[0].method].label}` : 'Exchange · even swap')}
     ${b.returned.length ? `<h3 class="label" style="margin:4px 0 0">Returned</h3><div class="receipt-lines">${b.returned.map((l) => lineHtml(l, { minus: true })).join('')}</div>` : ''}
     ${b.added.length ? `<h3 class="label" style="margin:4px 0 0">Taken instead</h3><div class="receipt-lines">${b.added.map((l) => lineHtml(l)).join('')}</div>` : ''}
     <dl class="dl" style="margin:0">
@@ -214,17 +221,16 @@ function exchangeHtml(b) {
 }
 
 function saleHtml(b) {
+  const pay = b.payments.length > 1 ? 'Cash + card' : METHOD[b.payments[0].method].label;
+  // name the offer on its lines when the bill had just one; with several, the total row lists them
+  const offerName = b.offers.length === 1 ? b.offers[0] : '';
   return `
-    <div style="display:flex;flex-wrap:wrap;gap:8px">
-      ${badge('Paid', 'ok', 'check')}
-      ${b.payments.map((p) => badge(METHOD[p.method].label, '', METHOD[p.method].icon)).join('')}
-      ${badge(time(b.at), '', 'clock')}
-    </div>
-    <div class="receipt-lines">${b.lines.map((l) => lineHtml(l)).join('')}</div>
+    ${sheetMeta(b, pay)}
+    <div class="receipt-lines">${b.lines.map((l) => lineHtml(l, { offerName })).join('')}</div>
     <dl class="dl" style="margin:0">
       <div><dt>Subtotal</dt><dd>${money(b.subtotal)}</dd></div>
       ${b.discount ? `<div><dt>Discount</dt><dd>${money(-b.discount)}</dd></div>` : ''}
-      ${b.offer ? `<div><dt>Offer savings${b.offers.length ? ' · ' + esc(b.offers.join(', ')) : ''}</dt><dd>${money(-b.offer)}</dd></div>` : ''}
+      ${b.offer ? `<div class="gold"><dt>Offer savings${b.offers.length ? ' · ' + esc(b.offers.join(', ')) : ''}</dt><dd>${money(-b.offer)}</dd></div>` : ''}
       <div class="total"><dt>Total</dt><dd>${money(b.total)}</dd></div>
       ${b.payments.length > 1 ? b.payments.map((p) => `<div class="meta"><dt>${METHOD[p.method].label}</dt><dd>${money(p.amount)}</dd></div>`).join('') : ''}
       <div class="meta"><dt>Cost of goods</dt><dd>${money(b.cost)}</dd></div>

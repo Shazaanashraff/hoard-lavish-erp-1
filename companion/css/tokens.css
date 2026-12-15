@@ -18,6 +18,8 @@
   --brand-cream: #ece3cf;
   --gold: #a9781f;
   --gold-soft: #d9b46a;
+  /* gold for small text: #a9781f is 3.9:1 on cream, this is 5.3:1 */
+  --gold-text: #8a6114;
 
   /* surfaces */
   --canvas: #f7f3ea;
@@ -26,10 +28,11 @@
   --surface-sunk: #f6f1e6;
   --border: #e5dcc8;
   --border-strong: #d4c8ad;
+  --hair: #ede5d3;
 
   /* ink */
   --ink: #1b1f27;
-  --ink-muted: #8b8371;
+  --ink-muted: #6f6858; /* was #8b8371 (3.7:1); this passes 4.5:1 on cream for small text */
   --ink-subtle: #b3aa97;
   --on-brand: #fffdf8;
 

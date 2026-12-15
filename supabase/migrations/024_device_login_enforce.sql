@@ -19,6 +19,25 @@
 -- 1. Pre-request check. PostgREST runs it after switching to the caller's role,
 --    so current_user is anon, authenticated or service_role. SECURITY INVOKER on
 --    purpose: a definer function would see its owner as current_user.
+--    It also carries 026's read-only rule (owner-view logins may only GET/HEAD),
+--    with the column and function it needs, so 024 and 026 can run in either order.
+ALTER TABLE device_auth.shop_devices
+  ADD COLUMN IF NOT EXISTS read_only BOOLEAN NOT NULL DEFAULT false;
+CREATE OR REPLACE FUNCTION device_auth.is_read_only_device()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM device_auth.shop_devices d
+    WHERE d.user_id = auth.uid() AND d.revoked_at IS NULL AND d.read_only
+  );
+$$;
+REVOKE ALL ON FUNCTION device_auth.is_read_only_device() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION device_auth.is_read_only_device() TO anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION device_auth.hl_pre_request()
 RETURNS VOID
 LANGUAGE plpgsql
@@ -30,6 +49,12 @@ BEGIN
     RETURN;
   END IF;
   IF current_user = 'authenticated' AND device_auth.is_shop_device() THEN
+    IF device_auth.is_read_only_device()
+       AND coalesce(current_setting('request.method', true), 'GET') NOT IN ('GET', 'HEAD') THEN
+      RAISE EXCEPTION 'This login can only view the shop.'
+        USING ERRCODE = '42501',
+              HINT = 'Changes are made in the Hoard Lavish POS.';
+    END IF;
     RETURN;
   END IF;
   RAISE EXCEPTION 'This device is not connected to the shop.'

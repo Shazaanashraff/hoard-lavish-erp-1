@@ -235,11 +235,25 @@ worker versions in the background — no extra prompt component needed for the P
 so it renders nothing on web. Confirm during a real deploy that a rebuild actually updates a
 previously-cached client.
 
-### 2.10 🟡 Hosting
+### 2.10 ✅ Hosting: the hosted PWA is the read-only owner view (2026-12-13)
 
-There is no deploy target today (Electron loads from disk). Needs a static host —
-Cloudflare Pages or Vercel — with HTTPS (mandatory for service workers, camera, and
-WebAuthn), and the URL added to Supabase's allowed origins.
+**https://hoard-lavish-erp.vercel.app** (Vercel project `hoard-lavish-erp`) now serves the
+**owner companion** in `companion/`, not the full POS. Owner's decision: the phone app only reads.
+The full POS stays the Electron desktop app. See `companion/README.md`.
+
+- Plain HTML/CSS/JS, no build: Today, Sales (bills and exchanges), Reports (day / 7 / 30 days / dates,
+  PDF and CSV), Stock (per branch), Settings; branch picker in the header. Styled after the Johnnyz
+  companion, in Hoard Lavish colours (cream, ink, gold; Fraunces).
+- Signs in with a Supabase Auth user registered as a **read-only device** (migration 026); the
+  database refuses its writes. It never calls an RPC or sends a write.
+- Egress: one full read (last 120 days + products + stock) on open and every 6 h; otherwise a
+  2-minute partial read of yesterday + today; stock again when the Stock page opens (max every 5 min).
+- Redeploy: copy `companion/` to an empty folder, drop `serve.mjs`, copy the `.vercel` link
+  (`vercel link --project hoard-lavish-erp`), then `npx vercel@latest deploy --prod` (CLI 47.2.2+).
+  Bump `VERSION` in `companion/sw.js` on every deploy.
+- The earlier full-POS web build (`npm run build:web`) is no longer hosted. A phone that had it
+  installed switches to the companion on its next open (its service worker updates and the old
+  caches are deleted — checked in a browser that had the old build cached).
 
 ---
 
@@ -249,7 +263,7 @@ WebAuthn), and the URL added to Supabase's allowed origins.
 |---|---|---|
 | **0. Make it safe** | 2.1 auth + RLS, 2.2 Gemini key | Nothing user-visible; unblocks everything |
 | ~~**1. Make it cheap**~~ (partial) | 2.3 per-slice fetchers/pagination — **explicitly deferred, not a current concern**; 2.5 IndexedDB ✅ done | Desktop gets faster + cheaper too |
-| **2. Make it a web app** | ~~2.8 Tailwind build-time~~ ✅, manifest, SW, icons, dvh/safe-area, 2.10 hosting still open, ~~2.4 routing~~ ✅ | Installable, works on desktop browser |
+| **2. Make it a web app** | ~~2.8 Tailwind build-time~~ ✅, manifest, SW, icons, dvh/safe-area, ~~2.10 hosting~~ ✅, ~~2.4 routing~~ ✅ | Installable, works on desktop browser |
 | ~~**3. Shell + nav**~~ ✅ | §4a-A: `dvh`, safe areas, banners. Sidebar → drawer. `UpdateNotification` `w-96` | Every view reachable on a phone |
 | ~~**4. Small views**~~ ✅ | Branches, Customers, Accounting — grids, toolbars, 4 tables, 3 modals | Three views done, pattern established |
 | ~~**5. Medium views**~~ ✅ | Suppliers (tab row), Settings (`w-64` → tab row), SalesHistory (three panes → toggle + push nav) | Owner can watch the business from a phone |

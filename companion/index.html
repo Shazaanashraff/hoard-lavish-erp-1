@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Hoard Lavish</title>
+    <meta
+      name="description"
+      content="Hoard Lavish owner view: sales, reports and stock from the shop, on your phone. Read-only."
+    />
+    <meta name="theme-color" content="#F7F3EA" />
+    <meta name="color-scheme" content="light" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hoard Lavish" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link
+      rel="preload"
+      href="fonts/inter-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,400&display=swap"
+    />
+    <link rel="stylesheet" href="css/brand.css" />
+  </head>
+  <body>
+    <div class="frame" id="frame" hidden>
+      <aside class="rail" aria-label="Main">
+        <div class="brand">
+          <span class="wordmark">HOARD <i>Lavish</i></span><span class="tagline">Owner view</span>
+        </div>
+        <nav id="rail-nav" style="display: contents"></nav>
+        <span class="spacer"></span>
+        <a href="#/settings" id="rail-settings"></a>
+      </aside>
+
+      <div class="main">
+        <header class="topbar">
+          <a class="brand" href="#/today" aria-label="Hoard Lavish — Today">
+            <span class="wordmark">HOARD <i>Lavish</i></span><span class="tagline">Owner view</span>
+          </a>
+          <div class="topbar-actions">
+            <a class="sync-chip" id="sync-chip" href="#/settings" aria-live="polite"
+              ><span class="dot"></span><span id="sync-text" class="sync-label">Synced</span></a
+            >
+            <button class="branch-btn" id="branch-btn" aria-label="Choose branch"></button>
+            <a class="avatar" id="avatar" href="#/settings" aria-label="Settings">·</a>
+          </div>
+        </header>
+        <div class="banners" id="banners"></div>
+        <main id="view" tabindex="-1"></main>
+      </div>
+
+      <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
+    </div>
+
+    <div class="scrim" id="scrim"></div>
+    <aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-grab"></div>
+      <div class="sheet-head">
+        <h2 id="sheet-title"></h2>
+        <button class="icon-btn" id="sheet-close" aria-label="Close">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <div class="sheet-body" id="sheet-body"></div>
+    </aside>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <div class="lock" id="lock" role="dialog" aria-label="Sign in">
+      <form class="lock-card" id="login" autocomplete="on" novalidate>
+        <div style="text-align: center">
+          <div class="wordmark">HOARD <i>Lavish</i></div>
+          <div class="tagline">Owner view</div>
+        </div>
+        <div class="lock-title">
+          <b>Owner sign-in</b><span class="muted">Read-only view of the shop’s sales and stock</span>
+        </div>
+        <div class="login-fields">
+          <label class="input">
+            <span class="label">Email</span>
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              inputmode="email"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            />
+          </label>
+          <label class="input">
+            <span class="label">Password</span>
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+        </div>
+        <div class="pin-err" id="login-err" role="alert"></div>
+        <button class="btn primary lg block" id="login-btn" type="submit">Sign in</button>
+        <button
+          class="btn ghost"
+          data-install
+          id="lock-install"
+          type="button"
+          style="min-height: 44px"
+        >
+          <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" /></svg
+          >Add to Home Screen
+        </button>
+      </form>
+    </div>
+
+    <noscript>Hoard Lavish needs JavaScript to run.</noscript>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

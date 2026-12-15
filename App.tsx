@@ -14,6 +14,7 @@ import Settings from './components/Settings';
 import LoginPage from './components/LoginPage';
 import UpdateNotification from './components/UpdateNotification';
 import OfflineQueue from './components/OfflineQueue';
+import Website from './components/Website';
 import { pushBack, dismissBack } from './hooks/useBackStack';
 import { IS_SANDBOX, DB_SCHEMA } from './services/supabaseClient';
 import DeviceSetup from './components/DeviceSetup';
@@ -154,6 +155,7 @@ const Layout: React.FC = () => {
     if (currentView === 'BRANCHES' && role !== 'ADMIN') return <Dashboard />;
     if (currentView === 'SUPPLIERS' && role === 'CASHIER') return <Dashboard />;
     if (currentView === 'ACCOUNTING' && role === 'CASHIER') return <Dashboard />;
+    if (currentView === 'WEBSITE' && role === 'CASHIER') return <Dashboard />;
 
     switch (currentView) {
       case 'DASHBOARD':
@@ -176,6 +178,8 @@ const Layout: React.FC = () => {
         return <Settings />;
       case 'OFFLINE':
         return <OfflineQueue />;
+      case 'WEBSITE':
+        return <Website />;
       default:
         return <Dashboard />;
     }

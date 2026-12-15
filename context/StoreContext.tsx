@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import bcrypt from 'bcryptjs';
-import { Product, CartItem, SalesRecord, ViewState, Customer, StockMovement, Branch, Supplier, SupplierTransaction, Expense, User, AppSettings, DamagedGood, StockTransfer, StockTransferItem, ExchangeRecord, OfflineQueueItem, OfflinePopupState, OfflineOperationType, CategoryRecord, BrandRecord, Offer, SmsCampaign, SmsMessage, SmsSendProgress, SmsSenderVerification, SmsSenderCheckResult } from '../types';
+import { Product, CartItem, SalesRecord, ViewState, Customer, StockMovement, Branch, Supplier, SupplierTransaction, Expense, User, AppSettings, DamagedGood, StockTransfer, StockTransferItem, ExchangeRecord, OfflineQueueItem, OfflinePopupState, OfflineOperationType, CategoryRecord, BrandRecord, Offer, SmsCampaign, SmsMessage, SmsSendProgress, SmsSenderVerification, SmsSenderCheckResult, WebVariantLink, WebOrderSummary, WebStoreStatus } from '../types';
 import { INITIAL_CATEGORIES, INITIAL_BRANDS, INITIAL_BRANCHES, INITIAL_USERS, INITIAL_SETTINGS } from '../constants';
 import * as db from '../services/supabaseService';
 import { supabase, DB_SCHEMA } from '../services/supabaseClient';
@@ -171,6 +171,13 @@ interface StoreContextType {
 
   refreshSuppliers: () => Promise<void>;
   refreshDamagedGoods: () => Promise<void>;
+
+  // Website (docs/map/website.md). Lazy: loaded when the Website view opens, online only.
+  webStoreStatus: WebStoreStatus;
+  webVariantLinks: Record<string, WebVariantLink>;
+  webOrders: WebOrderSummary[];
+  refreshWebsite: () => Promise<void>;
+  setProductOnWebsite: (productId: string, published: boolean) => Promise<void>;
   addSupplier: (supplier: Supplier) => void;
   updateSupplier: (id: string, updates: Partial<Supplier>) => void;
   deleteSupplier: (id: string) => void;
@@ -283,6 +290,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [supplierTransactions, setSupplierTransactions] = useState<SupplierTransaction[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [damagedGoods, setDamagedGoods] = useState<DamagedGood[]>([]);
+  const [webStoreStatus, setWebStoreStatus] = useState<WebStoreStatus>('unknown');
+  const [webVariantLinks, setWebVariantLinks] = useState<Record<string, WebVariantLink>>({});
+  const [webOrders, setWebOrders] = useState<WebOrderSummary[]>([]);
   const [users, setUsers] = useState<User[]>(loadLocalUsers());
   const [settings, setSettings] = useState<AppSettings>(loadLocalSettings());
   const [smsCampaigns, setSmsCampaigns] = useState<SmsCampaign[]>([]);
@@ -2373,6 +2383,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [useSupabase]);
 
+  // Website section. Not part of loadAll / the poll / realtime (egress): fetched when the
+  // Website view opens. Publishing needs a connection; it is not offline-queued because the
+  // database decides the product's web group (fn_web_set_product_published).
+  const refreshWebsite = useCallback(async () => {
+    if (!useSupabase) return;
+    try {
+      const [links, orders] = await Promise.all([db.fetchWebVariantLinks(), db.fetchWebOrders()]);
+      setWebVariantLinks(Object.fromEntries(links.map(l => [l.productId, l])));
+      setWebOrders(orders);
+      setWebStoreStatus('ready');
+    } catch (err) {
+      if (db.isWebStoreMissing(err)) {
+        setWebStoreStatus('missing');
+        return;
+      }
+      console.error('Failed to load website data', err);
+      throw err;
+    }
+  }, [useSupabase]);
+
+  const setProductOnWebsite = useCallback(async (productId: string, published: boolean) => {
+    const groupId = await db.setProductOnWebsite(productId, published);
+    setWebVariantLinks(prev => ({ ...prev, [productId]: { productId, groupId, isPublished: published } }));
+  }, []);
+
   const addSupplier = (supplier: Supplier) => {
     setSuppliers(prev => { const next = [...prev, supplier]; saveLocalSuppliers(next); return next; });
     void executeWithOfflineQueue('ADD_SUPPLIER', { supplier }, () => db.insertSupplier(supplier), { fallback: 'Failed to add supplier' });
@@ -2871,6 +2906,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       completeSale, updateSale, deleteSale, refreshSalesHistory, completeExchange, loadExchangesForPeriod, refreshRecentExchanges, exchangeRefreshCooldownUntil, adjustStock, transferStock, deleteTransfer, refreshTransfers,
       addCategory, removeCategory, updateCategory, addBrand, removeBrand, updateBrand,
       offers, saveOffer, deleteOffer,
+      webStoreStatus, webVariantLinks, webOrders, refreshWebsite, setProductOnWebsite,
       refreshSuppliers, refreshDamagedGoods, addSupplier, updateSupplier, deleteSupplier, recordSupplierExpense, addSupplierTransaction, updateSupplierTransaction, deleteSupplierTransaction,
       addExpense, deleteExpense,
       addDamagedGood, deleteDamagedGood,

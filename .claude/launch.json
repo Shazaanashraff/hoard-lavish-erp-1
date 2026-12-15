@@ -4,14 +4,53 @@
     {
       "name": "dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--port", "3001", "--strictPort"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3001",
+        "--strictPort"
+      ],
       "port": 3001
     },
     {
       "name": "dev-mobileshell",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--mode", "mobileshell", "--port", "3002", "--strictPort"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--mode",
+        "mobileshell",
+        "--port",
+        "3002",
+        "--strictPort"
+      ],
       "port": 3002
+    },
+    {
+      "name": "web-store",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "web",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3010"
+      ],
+      "port": 3010
+    },
+    {
+      "name": "companion",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "companion/serve.mjs",
+        "4180"
+      ],
+      "port": 4180
     }
   ]
 }

@@ -406,4 +406,37 @@ export interface OfflinePopupState {
   variant: 'queued' | 'synced';
 }
 
-export type ViewState = 'DASHBOARD' | 'POS' | 'INVENTORY' | 'CUSTOMERS' | 'HISTORY' | 'BRANCHES' | 'SUPPLIERS' | 'ACCOUNTING' | 'SETTINGS' | 'OFFLINE';
+export type ViewState = 'DASHBOARD' | 'POS' | 'INVENTORY' | 'CUSTOMERS' | 'HISTORY' | 'BRANCHES' | 'SUPPLIERS' | 'ACCOUNTING' | 'SETTINGS' | 'OFFLINE' | 'WEBSITE';
+
+// ========================
+// WEBSITE (docs/ecommerce/03-ARCHITECTURE.md, migration 025)
+// ========================
+
+/** A POS product's link to the website: which web product (group) it belongs to and whether it is ticked "On website". */
+export interface WebVariantLink {
+  productId: string;
+  groupId: string;
+  isPublished: boolean;
+}
+
+export type WebOrderStatus =
+  | 'PENDING_PAYMENT' | 'PLACED' | 'CONFIRMED' | 'PACKING' | 'READY' | 'DISPATCHED'
+  | 'DELIVERED' | 'COLLECTED' | 'CANCELLED' | 'FAILED_DELIVERY' | 'RETURNED' | 'REFUNDED';
+
+export interface WebOrderSummary {
+  id: string;
+  orderNumber: string;
+  status: WebOrderStatus;
+  fulfilment: 'DELIVERY' | 'PICKUP';
+  customerName: string;
+  phone: string;
+  totalAmount: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  source: string;
+  campaign: string;
+  placedAt: string;
+}
+
+/** 'missing' = migration 025 not run on this database yet. */
+export type WebStoreStatus = 'unknown' | 'ready' | 'missing';

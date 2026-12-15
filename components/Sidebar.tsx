@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, ShoppingCart, Package, Settings, LogOut, History, Store, ChevronDown, Truck, PieChart, Users, Cloud, CloudOff, WifiOff, X } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Package, Settings, LogOut, History, Store, ChevronDown, Truck, PieChart, Users, Cloud, CloudOff, WifiOff, X, Globe } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { ViewState, Role } from '../types';
 
@@ -88,6 +88,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
         <NavItem view="CUSTOMERS" icon={Users} label="Customers" />
         {role !== 'CASHIER' && <NavItem view="SUPPLIERS" icon={Truck} label="Suppliers" />}
         {role !== 'CASHIER' && <NavItem view="ACCOUNTING" icon={PieChart} label="Accounting" />}
+        {role !== 'CASHIER' && <NavItem view="WEBSITE" icon={Globe} label="Website" />}
         <NavItem view="HISTORY" icon={History} label="Sales History" />
         <NavItem view="OFFLINE" icon={WifiOff} label={`Offline (${offlineQueue.length})`} />
         {role === 'ADMIN' && <NavItem view="BRANCHES" icon={Store} label="Branch Mgmt" />}

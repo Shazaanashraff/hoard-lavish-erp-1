@@ -91,6 +91,27 @@
 
 ---
 
+### INV-10 · P0 · BUG · `context/StoreContext.tsx` (`recordSupplierExpense` ~2426, offline replay ~504, auto-sync effect ~2853), `services/db/suppliers.ts:145`
+- **Found:** 2026-12-13, on live. `supplier_transactions` holds **74,016 copies of one supplier
+  payment** (SHABIR, Rs 45,000, dated 30 Nov). All were written on the evening of 30 Nov; none in the
+  last 24 h, so the loop has stopped. Stock was **not** inflated: `product_branch_stock` and
+  `stock_movements` show no matching run.
+- **Problem:** `RECORD_SUPPLIER_EXPENSE` is queued with `forceQueueOnError: true`, and its replay is
+  not idempotent: it inserts the transaction first (no client id, so every insert is a new row), then
+  upserts stock for each line. When a line's product had been deleted, the stock upsert threw, the item
+  was marked FAILED and retried, and each retry inserted the transaction again. The auto-sync effect
+  depends on `isSyncingOfflineQueue`, so it re-ran the moment each sync ended: a tight loop.
+- **Impact:** Supplier balance and the supplier ledger are wrong by about Rs 3.3 billion of phantom
+  payments for one supplier; any report summing `supplier_transactions` is unusable. About 74k rows of
+  table bloat (egress on every supplier read).
+- **Fix (code, not done yet):** send the client-generated id on insert and upsert on it so a replay
+  can't duplicate; skip and log stock lines whose product no longer exists instead of throwing; back off
+  and cap retries (don't re-trigger sync on `isSyncingOfflineQueue` flipping); use
+  `forceQueueOnError` only for connectivity errors. Unit test: replay the same queued item twice →
+  one row.
+- **Cleanup (data, waiting for the owner's OK — permanent delete):** keep the earliest copy, delete the
+  other 74,015 (match supplier_id, date, amount, type, reference, notes). Take a backup first.
+
 ## Resolved
 
 ### INV-09 · P0 · BUG · `services/db/settings.ts:53-56,77-80`, `context/StoreContext.tsx:1902-1911,1938-1947`, `services/localTagStore.ts:33-46`

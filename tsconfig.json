@@ -30,6 +30,10 @@
     "node_modules",
     "dist",
     "dist-electron",
+    // The Next.js store has its own tsconfig (web/tsconfig.json).
+    "web",
+    // The owner companion PWA (plain browser JS, no build). Checked with node --check.
+    "companion",
     // Deno / Supabase Edge runtime: URL imports and the `Deno` global are not
     // resolvable by this app's tsc. Type-checked by `supabase functions deploy`.
     "supabase/functions"

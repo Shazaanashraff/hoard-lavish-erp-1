@@ -34,30 +34,30 @@ import {
 import { registerChart, wireCharts, prefs } from '../core.js';
 import { installCard } from './settings.js';
 
-/** One row in a bill list: a sale or an exchange. Shared with the Sales page. */
+/** One row in a bill list: a sale or an exchange. Shared with the Sales page.
+    What was sold leads; the bill number and time sit quietly below, and offers, discounts and
+    exchanges are one small word at the end of that line. The word never wraps: on a narrow phone
+    the bill number shortens instead, so every row stays two lines. */
 export function billRow(b, { withDate = false } = {}) {
   const when = `${withDate ? new Date(b.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' · ' : ''}${time(b.at)}`;
+  const meta = (tag, cls = 'gold') =>
+    `<span class="bill-meta"><span class="trunc">${esc(b.no)} · ${when}</span>${tag ? `<span class="bill-tag ${cls}"> · ${tag}</span>` : ''}</span>`;
   if (b.kind === 'exchange') {
-    const what = [...b.returned.map((l) => `↩ ${l.name}`), ...b.added.map((l) => l.name)].join(', ');
-    return `<a class="row" href="#/sales/${encodeURIComponent(b.no)}">
-      <span class="row-icon">${icon('swap')}</span>
-      <span class="row-main"><span class="row-title"><span class="num">${esc(b.no)}</span>${badge('Exchange', 'warn')}</span>
-        <span class="row-sub trunc">${when} · ${esc(what || 'Exchange')}</span></span>
+    const back = b.returned.map((l) => l.name).join(', ');
+    const took = b.added.map((l) => l.name).join(', ');
+    const what = [back && `Returned ${back}`, took && `took ${took}`].filter(Boolean).join(', ') || 'Exchange';
+    return `<a class="row bill" href="#/sales/${encodeURIComponent(b.no)}">
+      <span class="row-main"><span class="bill-items trunc">${esc(what)}</span>${meta('Exchange', 'ink')}</span>
       <span class="row-end"><span class="row-amt">${money(b.total, { decimals: false, sign: true })}</span>
-        <span class="row-sub">${b.total ? esc(METHOD[b.payments[0].method].label) : 'Even swap'}</span></span>
-      ${icon('chevR', 'chev')}</a>`;
+        <span class="row-sub">${b.total ? esc(METHOD[b.payments[0].method].label) : 'Even swap'}</span></span></a>`;
   }
   const names = b.lines.map((l) => `${l.name}${l.qty > 1 ? ' ×' + l.qty : ''}`).join(', ');
-  const mv = b.payments.length > 1 ? { label: 'Cash + card', icon: 'split' } : METHOD[b.payments[0].method];
-  return `<a class="row" href="#/sales/${encodeURIComponent(b.no)}">
-    <span class="row-icon">${icon('bag')}</span>
-    <span class="row-main">
-      <span class="row-title"><span class="num">${esc(b.no)}</span>${b.offer ? badge('Offer', 'brand', 'tag') : ''}${b.discount ? badge('Discount', 'brand') : ''}</span>
-      <span class="row-sub trunc">${when}${b.customer ? ' · ' + esc(b.customer) : ''} · ${esc(names)}</span>
-    </span>
+  const pay = b.payments.length > 1 ? 'Cash + card' : METHOD[b.payments[0].method].label;
+  const tag = [b.offer ? 'Offer' : '', b.discount ? 'Discount' : ''].filter(Boolean).join(' · ');
+  return `<a class="row bill" href="#/sales/${encodeURIComponent(b.no)}">
+    <span class="row-main"><span class="bill-items trunc">${esc(names || 'Sale')}</span>${meta(tag)}${b.customer ? `<span class="bill-cust trunc">${esc(b.customer)}</span>` : ''}</span>
     <span class="row-end"><span class="row-amt">${money(b.total, { decimals: false })}</span>
-      <span class="row-sub" style="display:flex;align-items:center;gap:4px">${icon(mv.icon, 'sm')}${mv.label}</span></span>
-    ${icon('chevR', 'chev')}</a>`;
+      <span class="row-sub">${esc(pay)}</span></span></a>`;
 }
 
 export function payCard(s, note = true) {
@@ -150,7 +150,7 @@ export function render() {
 
     <div class="hero">
       <span class="label">Net sales so far</span>
-      <div class="hero-total" aria-label="${money(s.net)}">${moneyBig(s.net)}</div>
+      <div class="hero-total" aria-label="${money(s.net)}" data-cents="${s.net}">${moneyBig(s.net)}</div>
       <div class="hero-meta">
         ${
           !s.orders && !s.exchanges
@@ -185,7 +185,7 @@ export function render() {
         <div class="card-head"><h2 class="h-panel">Discounts &amp; offers</h2></div>
         <dl class="dl" style="margin:0">
           <div><dt>Discounts given <span class="muted">(${s.discountCount} bills)</span></dt><dd>${money(-s.discounts)}</dd></div>
-          <div><dt>Offer savings <span class="muted">(${s.offerCount} bills)</span></dt><dd>${money(-s.offers)}</dd></div>
+          <div class="gold"><dt>Offer savings <span class="muted">(${s.offerCount} bills)</span></dt><dd>${money(-s.offers)}</dd></div>
           <div><dt>Exchanges</dt><dd>${money(s.exchangeNet, { sign: true })}</dd></div>
         </dl>
       </section>
@@ -210,4 +210,24 @@ export function render() {
 
 export function mount(root) {
   wireCharts(root);
+  countUp(root.querySelector('.hero-total'));
+}
+
+/** The day's total counts up when Today opens (not on the 2-minute refresh, and not when the
+    phone asks for less motion). */
+function countUp(el) {
+  if (!el || el.closest('.page.still')) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const target = Number(el.dataset.cents) || 0;
+  if (target <= 0) return;
+  const start = performance.now();
+  const dur = 900;
+  const step = (now) => {
+    if (!el.isConnected) return;
+    const t = Math.min(1, (now - start) / dur);
+    const v = Math.round(target * (1 - Math.pow(1 - t, 3)));
+    el.innerHTML = moneyBig(v);
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }

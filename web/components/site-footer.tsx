@@ -53,7 +53,7 @@ export async function SiteFooter() {
         </div>
         <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] leading-[18px] text-cream/55">
           <span>Island-wide delivery across Sri Lanka</span>
-          <span>© {new Date().getFullYear()} Hoard Lavish · Sri Lanka</span>
+          <span>© Hoard Lavish · Sri Lanka</span>
         </div>
       </div>
     </footer>

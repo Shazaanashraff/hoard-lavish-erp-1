@@ -14,10 +14,11 @@ const SHAPES: Record<string, string> = {
 export const SWATCH: Record<string, string> = {
   sand: '#D8C6A3', olive: '#7D7F5C', navy: '#2E3A55', stone: '#BDB4A4', rust: '#A65A3A', black: '#232326', ecru: '#EFE8DA',
   white: '#F7F5F0', grey: '#9A9893', gray: '#9A9893', blue: '#4A6283', green: '#5E7155', brown: '#6E5440', beige: '#D9C9AE',
-  cream: '#EFE7D6', maroon: '#6B2B2B', red: '#A8433A', khaki: '#B5A47E', charcoal: '#3A3A3C',
+  cream: '#EFE7D6', maroon: '#6B2B2B', red: '#A8433A', khaki: '#A88B67', charcoal: '#3A3A3C',
+  mustard: '#C99A2E', 'dark olive': '#4F5233', 'sky blue': '#9DB9D9',
 };
 const TINT: Record<string, string> = {
-  sand: '#EDE3CF', olive: '#DCDCC8', navy: '#D5D9E2', stone: '#E6E1D7', rust: '#EBD6C9', black: '#D9D7D3', ecru: '#F2ECDF',
+  sand: '#EDE3CF', olive: '#DCDCC8', navy: '#D5D9E2', stone: '#E6E1D7', rust: '#EBD6C9', black: '#D9D7D3', ecru: '#F2ECDF', khaki: '#E7DFD3',
 };
 
 export function swatchFor(color: string): string {

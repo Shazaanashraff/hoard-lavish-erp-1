@@ -1,6 +1,7 @@
 import 'server-only';
 import { cacheLife, cacheTag } from 'next/cache';
 import { db, isDbConfigured } from './supabase-server';
+import { DEMO_HERO_POSTER, isDemo } from './demo-catalog';
 
 export interface HomeHero {
   /** "|" starts a new line in the headline. */
@@ -29,6 +30,7 @@ export async function getHomeHero(): Promise<HomeHero> {
   'use cache';
   cacheTag('catalog', 'home');
   cacheLife('hours');
+  if (isDemo()) return { ...DEFAULT_HERO, posterUrl: DEFAULT_HERO.posterUrl ?? DEMO_HERO_POSTER };
   if (!isDbConfigured()) return DEFAULT_HERO;
   const { data } = await db().from('web_content_blocks').select('data').eq('placement', 'home_hero').eq('is_active', true)
     .order('sort').limit(1).maybeSingle();

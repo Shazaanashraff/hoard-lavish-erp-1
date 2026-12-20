@@ -1,0 +1,91 @@
+/* Hoard Lavish companion: design tokens.
+   Layout and component names come from the Johnnyz companion; the colours and type are
+   Hoard Lavish's (the POS "Connect this device" screen): cream paper, ink, and gold.
+   The --brand-red* names are kept so app.css needs no edits: here they mean ink. */
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../fonts/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  /* brand */
+  --brand-red: #1b1f27;
+  --brand-red-dark: #2c323d;
+  --brand-red-tint: #f3ecdc;
+  --brand-cream: #ece3cf;
+  --gold: #a9781f;
+  --gold-soft: #d9b46a;
+
+  /* surfaces */
+  --canvas: #f7f3ea;
+  --frame: #fffdf8;
+  --surface: #ffffff;
+  --surface-sunk: #f6f1e6;
+  --border: #e5dcc8;
+  --border-strong: #d4c8ad;
+
+  /* ink */
+  --ink: #1b1f27;
+  --ink-muted: #8b8371;
+  --ink-subtle: #b3aa97;
+  --on-brand: #fffdf8;
+
+  /* category accents */
+  --brick: #a9781f;
+  --terracotta: #cb6d3f;
+  --ochre: #c9992b;
+  --olive: #6e7b4b;
+  --plum: #7b3f4e;
+  --teal: #3f6b6b;
+
+  /* semantic */
+  --success: #4d7c3f;
+  --warning: #c9992b;
+  --danger: #7a1512;
+  --success-tint: #eaf1e5;
+  --warning-tint: #f8efd3;
+  --danger-tint: #f4e3e2;
+  --success-text: #3a612f;
+  --warning-text: #6e5210;
+
+  /* geometry */
+  --r-frame: 28px;
+  --r-card: 20px;
+  --r-tile: 16px;
+  --r-input: 14px;
+  --r-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --shadow-md: 0 8px 24px rgba(28, 25, 23, 0.06);
+  --shadow-pop: 0 16px 40px rgba(28, 25, 23, 0.1);
+
+  /* spacing (4px base) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  --s12: 48px;
+
+  /* motion */
+  --t-snap: 90ms;
+  --t-fast: 140ms;
+  --t-base: 200ms;
+  --t-slow: 280ms;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* layout (responsive, overridden in app.css) */
+  --gutter: 16px;
+  --tabbar-h: 64px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}

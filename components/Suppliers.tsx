@@ -5,6 +5,7 @@ import { fetchSupplierTransactions } from '../services/db/suppliers';
 import { Supplier, SupplierTransaction, DamagedGood, Product } from '../types';
 import { parseBusinessDate } from '../utils/dateTime';
 import { fmtCurrency } from '../utils/formatters';
+import { makeUuid } from '../utils/ids';
 import { CUR } from '../constants';
 import ConfirmDialog from './shared/ConfirmDialog';
 import ProductScanSearch from './shared/ProductScanSearch';
@@ -328,7 +329,7 @@ const Suppliers: React.FC = () => {
       }
 
       const transaction: SupplierTransaction = {
-        id: Math.random().toString(36).substr(2, 9),
+        id: makeUuid(),
         supplierId: supplier.id,
         supplierName: supplier.name,
         amount: Number(expenseForm.amount),

@@ -21,7 +21,8 @@
     "electron:preview": "vite build && electron .",
     "electron:build": "vite build && electron-builder --win --config electron-builder.json",
     "dev:sandbox": "vite --mode sandbox --port 3005 --strictPort",
-    "sandbox:build": "node scripts/sandbox-build.mjs"
+    "sandbox:build": "node scripts/sandbox-build.mjs",
+    "web:sync-offers": "node scripts/sync-web-offers.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.41.0",

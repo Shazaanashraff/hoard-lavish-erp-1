@@ -1,13 +1,15 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import bcrypt from 'bcryptjs';
-import { Product, CartItem, SalesRecord, ViewState, Customer, StockMovement, Branch, Supplier, SupplierTransaction, Expense, User, AppSettings, DamagedGood, StockTransfer, StockTransferItem, ExchangeRecord, OfflineQueueItem, OfflinePopupState, OfflineOperationType, CategoryRecord, BrandRecord, Offer, SmsCampaign, SmsMessage, SmsSendProgress, SmsSenderVerification, SmsSenderCheckResult } from '../types';
+import { Product, CartItem, SalesRecord, ViewState, Customer, StockMovement, Branch, Supplier, SupplierTransaction, Expense, User, AppSettings, DamagedGood, StockTransfer, StockTransferItem, ExchangeRecord, OfflineQueueItem, OfflinePopupState, OfflineOperationType, CategoryRecord, BrandRecord, Offer, SmsCampaign, SmsMessage, SmsSendProgress, SmsSenderVerification, SmsSenderCheckResult, WebVariantLink, WebOrderSummary, WebStoreStatus } from '../types';
 import { INITIAL_CATEGORIES, INITIAL_BRANDS, INITIAL_BRANCHES, INITIAL_USERS, INITIAL_SETTINGS } from '../constants';
 import * as db from '../services/supabaseService';
 import { supabase, DB_SCHEMA } from '../services/supabaseClient';
+import { playOrderChime } from '../utils/webAlert';
 import { calculateCartTotals } from '../utils/cart';
 import { generateInvoiceNumber, generateTransferNumber } from '../utils/generators';
 import { isLikelyConnectivityIssue, extractDbErrorMessage, DbLikeError } from '../utils/errors';
 import { isUuid, makeUuid } from '../utils/ids';
+import { isAutoRetryable, isForeignKeyViolation } from '../utils/idempotentSync';
 import { buildRecipients, normalizePhone, validateSenderId } from '../utils/sms';
 import { loadLocalBranches, saveLocalBranches } from '../services/localBranches';
 import { loadAssignedBranchId, saveAssignedBranchId } from '../services/machineBranch';
@@ -171,6 +173,18 @@ interface StoreContextType {
 
   refreshSuppliers: () => Promise<void>;
   refreshDamagedGoods: () => Promise<void>;
+
+  // Website (docs/map/website.md). Lazy: loaded when the Website view opens, online only.
+  webStoreStatus: WebStoreStatus;
+  webVariantLinks: Record<string, WebVariantLink>;
+  webOrders: WebOrderSummary[];
+  refreshWebsite: () => Promise<void>;
+  setProductOnWebsite: (productId: string, published: boolean) => Promise<void>;
+  /** Units held for unfinished website orders at this branch (0 when none). Subtract from stock to see what is free to sell. */
+  webReservedFor: (productId: string) => number;
+  /** Website orders that arrived since the Website section was last opened (drives the menu badge + chime). */
+  webNewOrderCount: number;
+  clearWebNewOrders: () => void;
   addSupplier: (supplier: Supplier) => void;
   updateSupplier: (id: string, updates: Partial<Supplier>) => void;
   deleteSupplier: (id: string) => void;
@@ -198,7 +212,7 @@ interface StoreContextType {
   importData: (jsonData: string) => boolean;
 
   syncData: () => Promise<{ success: boolean; productCount?: number; error?: string }>;
-  syncOfflineQueue: () => Promise<void>;
+  syncOfflineQueue: (manual?: boolean) => Promise<void>;
   retryOfflineItem: (id: string) => Promise<boolean>;
   removeOfflineItem: (id: string) => void;
   dismissOfflinePopup: () => void;
@@ -222,6 +236,35 @@ const isSupabaseConfigured = (): boolean => {
 };
 
 const OFFLINE_QUEUE_STORAGE_KEY = 'hoard_offline_queue_v1';
+
+/**
+ * Stock side of a supplier purchase. Skips lines whose product has been deleted (foreign-key error)
+ * instead of failing the whole item, and logs them. Safe to run twice (INV-10).
+ */
+async function applySupplierStockLines(
+  stockRows: Array<{ productId: string; branchId: string; quantity: number }>,
+  stockMovements: StockMovement[],
+): Promise<void> {
+  const gone = new Set<string>();
+  for (const row of stockRows ?? []) {
+    try {
+      await db.upsertBranchStock(row.productId, row.branchId, row.quantity);
+    } catch (err) {
+      if (!isForeignKeyViolation(err)) throw err;
+      gone.add(row.productId);
+      console.warn(`Supplier purchase: product ${row.productId} no longer exists, skipping its stock line`);
+    }
+  }
+  for (const movement of stockMovements ?? []) {
+    if (gone.has(movement.productId)) continue;
+    try {
+      await db.insertStockMovement(movement);
+    } catch (err) {
+      if (!isForeignKeyViolation(err)) throw err;
+      console.warn(`Supplier purchase: product ${movement.productId} no longer exists, skipping its stock movement`);
+    }
+  }
+}
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const _localBranches = loadLocalBranches();
@@ -283,6 +326,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [supplierTransactions, setSupplierTransactions] = useState<SupplierTransaction[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [damagedGoods, setDamagedGoods] = useState<DamagedGood[]>([]);
+  const [webStoreStatus, setWebStoreStatus] = useState<WebStoreStatus>('unknown');
+  const [webVariantLinks, setWebVariantLinks] = useState<Record<string, WebVariantLink>>({});
+  const [webOrders, setWebOrders] = useState<WebOrderSummary[]>([]);
+  const [webReserved, setWebReserved] = useState<Record<string, number>>({});
+  const [webNewOrderCount, setWebNewOrderCount] = useState(0);
   const [users, setUsers] = useState<User[]>(loadLocalUsers());
   const [settings, setSettings] = useState<AppSettings>(loadLocalSettings());
   const [smsCampaigns, setSmsCampaigns] = useState<SmsCampaign[]>([]);
@@ -313,6 +361,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [offlineQueue, setOfflineQueue] = useState<OfflineQueueItem[]>([]);
   const [offlinePopup, setOfflinePopup] = useState<OfflinePopupState | null>(null);
   const [isSyncingOfflineQueue, setIsSyncingOfflineQueue] = useState(false);
+  const syncInFlightRef = useRef(false);
+  const syncOfflineQueueRef = useRef<(manual?: boolean) => Promise<void>>(async () => {});
 
   const useSupabase = isSupabaseConfigured();
 
@@ -492,16 +542,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await db.deleteSupplier(p.id as string);
         return;
       case 'RECORD_SUPPLIER_EXPENSE': {
+        // INV-10: every step is safe to repeat (the payment is "insert if its id is new", stock is an
+        // absolute quantity, the movement is "insert if its id is new"), and a deleted product no longer
+        // aborts the item, so one bad line can't turn into a retry loop.
         await db.insertSupplierTransaction(p.transaction as SupplierTransaction);
-
-        const stockRows = p.stockRows as Array<{ productId: string; branchId: string; quantity: number }>;
-        const stockMovements = p.stockMovements as StockMovement[];
-        for (const row of stockRows) {
-          await db.upsertBranchStock(row.productId, row.branchId, row.quantity);
-        }
-        for (const movement of stockMovements) {
-          await db.insertStockMovement(movement);
-        }
+        await applySupplierStockLines(
+          p.stockRows as Array<{ productId: string; branchId: string; quantity: number }>,
+          p.stockMovements as StockMovement[],
+        );
         return;
       }
       case 'ADD_SUPPLIER_TRANSACTION':
@@ -2373,6 +2421,71 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [useSupabase]);
 
+  // Website section. Not part of loadAll / the poll / realtime (egress): fetched when the
+  // Website view opens. Publishing needs a connection; it is not offline-queued because the
+  // database decides the product's web group (fn_web_set_product_published).
+  const refreshWebsite = useCallback(async () => {
+    if (!useSupabase) return;
+    try {
+      const [links, orders] = await Promise.all([db.fetchWebVariantLinks(), db.fetchWebOrders()]);
+      setWebVariantLinks(Object.fromEntries(links.map(l => [l.productId, l])));
+      setWebOrders(orders);
+      setWebStoreStatus('ready');
+    } catch (err) {
+      if (db.isWebStoreMissing(err)) {
+        setWebStoreStatus('missing');
+        return;
+      }
+      console.error('Failed to load website data', err);
+      throw err;
+    }
+  }, [useSupabase]);
+
+  const setProductOnWebsite = useCallback(async (productId: string, published: boolean) => {
+    const groupId = await db.setProductOnWebsite(productId, published);
+    setWebVariantLinks(prev => ({ ...prev, [productId]: { productId, groupId, isPublished: published } }));
+    void db.refreshStoreCache(['catalog']);
+  }, []);
+
+  // Stock held for website orders, shown next to the shelf count in Inventory and the till. One small
+  // read on start and whenever a website order changes; silent when the website tables aren't there.
+  const refreshWebReserved = useCallback(async () => {
+    if (!useSupabase) return;
+    try {
+      const rows = await db.fetchWebReservedStock();
+      setWebReserved(Object.fromEntries(rows.map(r => [`${r.productId}:${r.branchId}`, r.reserved])));
+    } catch (err) {
+      if (!db.isWebStoreMissing(err)) console.error('Failed to load web reservations', err);
+    }
+  }, [useSupabase]);
+
+  const webReservedFor = useCallback(
+    (productId: string) => webReserved[`${productId}:${currentBranch.id}`] ?? 0,
+    [webReserved, currentBranch.id],
+  );
+
+  const clearWebNewOrders = useCallback(() => setWebNewOrderCount(0), []);
+
+  // New website orders ring here (only this one table is subscribed: tiny egress). Staff roles only
+  // get the chime and badge; everyone's reserved counts stay current.
+  useEffect(() => {
+    if (!useSupabase || isLoading) return;
+    void refreshWebReserved();
+    const role = currentUser?.role;
+    const channel = supabase
+      .channel(`web-orders-${Date.now()}`)
+      .on('postgres_changes', { event: 'INSERT', schema: DB_SCHEMA, table: 'web_orders' }, () => {
+        void refreshWebReserved();
+        if (role && role !== 'CASHIER') {
+          setWebNewOrderCount(n => n + 1);
+          playOrderChime();
+        }
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: DB_SCHEMA, table: 'web_orders' }, () => { void refreshWebReserved(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [useSupabase, isLoading, currentUser?.role, refreshWebReserved]);
+
   const addSupplier = (supplier: Supplier) => {
     setSuppliers(prev => { const next = [...prev, supplier]; saveLocalSuppliers(next); return next; });
     void executeWithOfflineQueue('ADD_SUPPLIER', { supplier }, () => db.insertSupplier(supplier), { fallback: 'Failed to add supplier' });
@@ -2392,6 +2505,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     transaction: SupplierTransaction,
     stockAdjustments: Array<{ productId: string; quantity: number; reason: string }>
   ) => {
+    // A real UUID, so the database can recognise a repeat of this same payment (INV-10).
+    if (!isUuid(transaction.id)) transaction = { ...transaction, id: makeUuid() };
     setSupplierTransactions(prev => [transaction, ...prev]);
 
     const aggregatedAdjustments = stockAdjustments.reduce<Record<string, { quantity: number; reason: string }>>((acc, item) => {
@@ -2421,7 +2536,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       stockRows.push({ productId: product.id, branchId: currentBranch.id, quantity: nextBranchStock });
       stockMovements.push({
-        id: Math.random().toString(36).substr(2, 9),
+        id: makeUuid(),
         productId: product.id,
         productName: product.name,
         branchId: currentBranch.id,
@@ -2448,14 +2563,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       { transaction, stockRows, stockMovements },
       async () => {
         await db.insertSupplierTransaction(transaction);
-        for (const row of stockRows) {
-          await db.upsertBranchStock(row.productId, row.branchId, row.quantity);
-        }
-        for (const movement of stockMovements) {
-          await db.insertStockMovement(movement);
-        }
+        await applySupplierStockLines(stockRows, stockMovements);
       },
-      { fallback: 'Failed to record supplier expense', forceQueueOnError: true }
+      // Queue only when the connection fails. Queuing on every error is what turned one bad stock
+      // line into 74,016 copies of a payment (INV-10).
+      { fallback: 'Failed to record supplier expense' }
     );
   };
 
@@ -2787,12 +2899,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const syncOfflineQueue = async (): Promise<void> => {
-    if (!useSupabase || isSyncingOfflineQueue) return;
+  // `manual` (the Sync button) also retries items that gave up on their own after MAX_AUTO_RETRIES.
+  const syncOfflineQueue = async (manual = false): Promise<void> => {
+    if (!useSupabase || syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     setIsSyncingOfflineQueue(true);
     try {
       const pending = [...offlineQueue]
-        .filter(item => item.status === 'PENDING' || item.status === 'FAILED')
+        .filter(item => manual ? (item.status === 'PENDING' || item.status === 'FAILED') : isAutoRetryable(item))
         .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
       let allSucceeded = true;
@@ -2807,20 +2921,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await refreshFromSupabase();
       }
     } finally {
+      syncInFlightRef.current = false;
       setIsSyncingOfflineQueue(false);
     }
   };
+  syncOfflineQueueRef.current = syncOfflineQueue;
 
   const dismissOfflinePopup = () => setOfflinePopup(null);
 
+  // Automatic sync. It must NOT depend on `isSyncingOfflineQueue`: that flips back to false after
+  // every pass, which re-ran the effect straight away and made a failing item loop forever (INV-10).
+  // It runs when something to send appears or the connection comes back, then once a minute, and an
+  // item stops being retried automatically after MAX_AUTO_RETRIES failures.
+  const autoRetryableCount = offlineQueue.filter(isAutoRetryable).length;
   useEffect(() => {
-    if (!useSupabase) return;
-    if (isSyncingOfflineQueue) return;
-    if (offlineQueue.length === 0) return;
-    if (!isCloudConnected) return;
-    if (!networkOnline) return;
-    void syncOfflineQueue();
-  }, [useSupabase, isSyncingOfflineQueue, offlineQueue.length, isCloudConnected, networkOnline]);
+    if (!useSupabase || autoRetryableCount === 0 || !isCloudConnected || !networkOnline) return;
+    void syncOfflineQueueRef.current(false);
+    const timer = setInterval(() => { void syncOfflineQueueRef.current(false); }, 60_000);
+    return () => clearInterval(timer);
+  }, [useSupabase, autoRetryableCount, isCloudConnected, networkOnline]);
 
   const syncData = async (): Promise<{ success: boolean; productCount?: number; error?: string }> => {
     return await refreshFromSupabase();
@@ -2871,6 +2990,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       completeSale, updateSale, deleteSale, refreshSalesHistory, completeExchange, loadExchangesForPeriod, refreshRecentExchanges, exchangeRefreshCooldownUntil, adjustStock, transferStock, deleteTransfer, refreshTransfers,
       addCategory, removeCategory, updateCategory, addBrand, removeBrand, updateBrand,
       offers, saveOffer, deleteOffer,
+      webStoreStatus, webVariantLinks, webOrders, refreshWebsite, setProductOnWebsite, webReservedFor, webNewOrderCount, clearWebNewOrders,
       refreshSuppliers, refreshDamagedGoods, addSupplier, updateSupplier, deleteSupplier, recordSupplierExpense, addSupplierTransaction, updateSupplierTransaction, deleteSupplierTransaction,
       addExpense, deleteExpense,
       addDamagedGood, deleteDamagedGood,

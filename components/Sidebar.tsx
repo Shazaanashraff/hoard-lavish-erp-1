@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, ShoppingCart, Package, Settings, LogOut, History, Store, ChevronDown, Truck, PieChart, Users, Cloud, CloudOff, WifiOff, X } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Package, Settings, LogOut, History, Store, ChevronDown, Truck, PieChart, Users, Cloud, CloudOff, WifiOff, X, Globe } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { ViewState, Role } from '../types';
 
@@ -10,10 +10,10 @@ interface SidebarProps {
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
-  const { currentView, setView, branches, currentBranch, setBranch, currentUser, logout, lastSyncTime, isCloudConnected, realtimeStatus, offlineQueue } = useStore();
+  const { currentView, setView, branches, currentBranch, setBranch, currentUser, logout, lastSyncTime, isCloudConnected, realtimeStatus, offlineQueue, webNewOrderCount } = useStore();
   const role: Role = currentUser?.role || 'CASHIER';
 
-  const NavItem = ({ view, icon: Icon, label }: { view: ViewState, icon: any, label: string }) => (
+  const NavItem = ({ view, icon: Icon, label, badge = 0 }: { view: ViewState, icon: any, label: string, badge?: number }) => (
     <button
       onClick={() => { setView(view); onClose?.(); }}
       className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 group
@@ -23,6 +23,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
     >
       <Icon size={20} className={`${currentView === view ? 'text-amber-400' : 'text-slate-400 group-hover:text-slate-600'}`} />
       <span className="font-medium">{label}</span>
+      {badge > 0 && (
+        <span className="ml-auto min-w-[1.25rem] rounded-full bg-amber-500 px-1.5 text-center text-xs font-bold text-white" aria-label={`${badge} new website orders`}>{badge}</span>
+      )}
     </button>
   );
 
@@ -88,6 +91,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
         <NavItem view="CUSTOMERS" icon={Users} label="Customers" />
         {role !== 'CASHIER' && <NavItem view="SUPPLIERS" icon={Truck} label="Suppliers" />}
         {role !== 'CASHIER' && <NavItem view="ACCOUNTING" icon={PieChart} label="Accounting" />}
+        {role !== 'CASHIER' && <NavItem view="WEBSITE" icon={Globe} label="Website" badge={webNewOrderCount} />}
         <NavItem view="HISTORY" icon={History} label="Sales History" />
         <NavItem view="OFFLINE" icon={WifiOff} label={`Offline (${offlineQueue.length})`} />
         {role === 'ADMIN' && <NavItem view="BRANCHES" icon={Store} label="Branch Mgmt" />}

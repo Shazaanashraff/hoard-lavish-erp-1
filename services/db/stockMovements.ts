@@ -1,5 +1,6 @@
 import { supabase } from '../supabaseClient';
 import type { StockMovement } from '../../types';
+import { isUuid } from './shared';
 
 export const mapStockMovement = (r: any): StockMovement => ({
     id: r.id,
@@ -68,7 +69,7 @@ export async function fetchBranchStock(options: FetchBranchStockOptions = {}): P
 }
 
 export async function insertStockMovement(movement: StockMovement): Promise<void> {
-    const { error } = await supabase.from('stock_movements').insert({
+    const row = {
         product_id: movement.productId,
         product_name: movement.productName,
         branch_id: movement.branchId,
@@ -77,7 +78,12 @@ export async function insertStockMovement(movement: StockMovement): Promise<void
         quantity: movement.quantity,
         reason: movement.reason,
         date: movement.date,
-    });
+    };
+    // INV-10: with a real UUID the write is "ignore if this id is already stored", so replaying a
+    // queued item can't log the same movement twice. Short legacy ids can't be stored; plain insert.
+    const { error } = isUuid(movement.id)
+        ? await supabase.from('stock_movements').upsert({ id: movement.id, ...row }, { onConflict: 'id', ignoreDuplicates: true })
+        : await supabase.from('stock_movements').insert(row);
     if (error) throw error;
 }
 

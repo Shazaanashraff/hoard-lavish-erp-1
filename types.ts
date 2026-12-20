@@ -406,4 +406,131 @@ export interface OfflinePopupState {
   variant: 'queued' | 'synced';
 }
 
-export type ViewState = 'DASHBOARD' | 'POS' | 'INVENTORY' | 'CUSTOMERS' | 'HISTORY' | 'BRANCHES' | 'SUPPLIERS' | 'ACCOUNTING' | 'SETTINGS' | 'OFFLINE';
+export type ViewState = 'DASHBOARD' | 'POS' | 'INVENTORY' | 'CUSTOMERS' | 'HISTORY' | 'BRANCHES' | 'SUPPLIERS' | 'ACCOUNTING' | 'SETTINGS' | 'OFFLINE' | 'WEBSITE';
+
+// ========================
+// WEBSITE (docs/ecommerce/03-ARCHITECTURE.md, migration 025)
+// ========================
+
+/** A POS product's link to the website: which web product (group) it belongs to and whether it is ticked "On website". */
+export interface WebVariantLink {
+  productId: string;
+  groupId: string;
+  isPublished: boolean;
+}
+
+export type WebOrderStatus =
+  | 'PENDING_PAYMENT' | 'PLACED' | 'CONFIRMED' | 'PACKING' | 'READY' | 'DISPATCHED'
+  | 'DELIVERED' | 'COLLECTED' | 'CANCELLED' | 'FAILED_DELIVERY' | 'RETURNED' | 'REFUNDED';
+
+export interface WebOrderSummary {
+  id: string;
+  orderNumber: string;
+  status: WebOrderStatus;
+  fulfilment: 'DELIVERY' | 'PICKUP';
+  customerName: string;
+  phone: string;
+  totalAmount: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  source: string;
+  campaign: string;
+  placedAt: string;
+}
+
+/** 'missing' = migration 025 not run on this database yet. */
+export type WebStoreStatus = 'unknown' | 'ready' | 'missing';
+
+// Website orders, settings and store content (POS side of migration 025)
+export interface WebOrderItemRow {
+  productName: string;
+  size: string;
+  color: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface WebOrderEventRow {
+  id: string;
+  type: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  actor: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface WebOrderDetail extends WebOrderSummary {
+  email: string;
+  shippingAddress: Record<string, string>;
+  itemsSubtotal: number;
+  offerDiscount: number;
+  couponCode: string | null;
+  couponDiscount: number;
+  giftCardAmount: number;
+  shippingFee: number;
+  additionsTotal: number;
+  courier: string | null;
+  trackingNumber: string | null;
+  customerNote: string;
+  staffNote: string;
+  reservedUntil: string | null;
+  saleId: string | null;
+  items: WebOrderItemRow[];
+  events: WebOrderEventRow[];
+}
+
+export interface WebSettings {
+  fulfilmentBranchId: string | null;
+  pickupEnabled: boolean;
+  pickupBranchId: string | null;
+  lowStockThreshold: number;
+  reservationMinutes: number;
+  whatsappNumber: string;
+  supportEmail: string;
+  supportPhone: string;
+  siteUrl: string;
+  revalidateSecret: string;
+  bankInstructions: string;
+}
+
+export interface WebShippingRate {
+  id: string;
+  name: string;
+  district: string | null;
+  fee: number;
+  freeOver: number | null;
+  isActive: boolean;
+}
+
+export interface WebCoupon {
+  id: string;
+  code: string | null;
+  name: string;
+  type: 'PERCENT' | 'FIXED' | 'FREE_SHIPPING';
+  value: number;
+  minSpend: number;
+  maxUses: number | null;
+  uses: number;
+  firstOrderOnly: boolean;
+  isAutomatic: boolean;
+  allowWithOffers: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  isActive: boolean;
+}
+
+export interface WebAddition {
+  id: string;
+  name: string;
+  type: 'PERCENT' | 'FIXED';
+  value: number;
+  paymentMethods: string[] | null;
+  isActive: boolean;
+}
+
+export interface WebPage {
+  slug: string;
+  title: string;
+  body: string;
+}

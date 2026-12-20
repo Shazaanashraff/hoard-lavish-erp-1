@@ -27,7 +27,7 @@ const outFile = join(outDir, 'bootstrap.sql');
 // The final payment_method enum, declared up front: values added later by 004/008
 // via ALTER TYPE … ADD VALUE can't be used in the same transaction they're added in.
 const FULL_PAYMENT_ENUM =
-  "CREATE TYPE payment_method AS ENUM ('Cash', 'Card', 'Digital', 'PayHere', 'Online Transfer', 'MintPay', 'Cash+Card');";
+  "CREATE TYPE payment_method AS ENUM ('Cash', 'Card', 'Digital', 'PayHere', 'Online Transfer', 'MintPay', 'Cash+Card', 'COD', 'Koko', 'Gift Card');";
 
 export function transformMigration(sql, file) {
   let s = sql;

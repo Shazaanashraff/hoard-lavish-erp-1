@@ -1,0 +1,119 @@
+/* Hoard Lavish overrides on top of app.css (loaded last).
+   Fraunces is a serif: no forced capitals, and a semi-bold weight in place of Anton's 400. */
+.wordmark,
+.page-head h1,
+.h-panel,
+.hero-total,
+.kpi-value,
+.dl .total dd,
+.sheet-head h2,
+.empty b {
+  text-transform: none;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.wordmark {
+  font-size: 24px;
+}
+.wordmark i {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--gold);
+}
+.tagline {
+  color: var(--ink-muted);
+}
+.page-head h1 {
+  font-size: 30px;
+}
+.h-panel {
+  font-size: 20px;
+}
+/* the hero is ink with gold bars */
+.hero::before {
+  background: radial-gradient(circle, rgba(169, 120, 31, 0.35), transparent 70%);
+  opacity: 1;
+}
+.hero .bar.now i,
+.hero .bar.sel i {
+  background: var(--gold-soft);
+}
+.branch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 13px/1 var(--font-ui);
+  max-width: 44vw;
+}
+.branch-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stock-qty {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 2.5ch;
+  text-align: right;
+}
+.stock-qty.out {
+  color: var(--danger);
+}
+.stock-qty.low {
+  color: var(--warning-text);
+}
+.topbar .wordmark {
+  white-space: nowrap;
+  font-size: 21px;
+  line-height: 24px;
+}
+@media (max-width: 480px) {
+  /* phones: wordmark on one line, the sync chip shrinks to its dot, branch name shortened */
+  .topbar .tagline,
+  .topbar .sync-label {
+    display: none;
+  }
+  .topbar .wordmark {
+    font-size: 19px;
+    line-height: 19px;
+  }
+  .topbar .wordmark i {
+    display: block;
+  }
+  .kpi-value {
+    font-size: 26px;
+    line-height: 32px;
+    white-space: nowrap;
+  }
+  .topbar .sync-chip {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .topbar .branch-btn {
+    max-width: 128px;
+    padding: 0 10px;
+  }
+  .topbar .avatar {
+    width: 40px;
+    height: 40px;
+    font-size: 14px;
+  }
+}
+/* bill lists: keep the bill number on one line; badges wrap under it if needed */
+.row-title {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.row-title .num {
+  white-space: nowrap;
+}
+.row-title .badge {
+  white-space: nowrap;
+}

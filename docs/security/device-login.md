@@ -86,6 +86,29 @@ pre-request check, opens the policies to anon again and restores anon's grants, 
 database exactly as 023 left it (checked on a scratch database). The new app keeps working
 afterwards, signed in or not. Run 024 again once the tills are sorted.
 
+## Owner view (read-only) logins
+
+The owner companion PWA (`companion/`, hosted at https://hoard-lavish-erp.vercel.app) signs in with
+its own Supabase Auth user, registered as a **read-only device** (migration 026,
+`device_auth.shop_devices.read_only`). It can read everything a till can read and write nothing:
+
+1. Restrictive RLS policies `hl_viewer_no_insert/update/delete` on every RLS table refuse its writes.
+2. After 024, the pre-request check lets it use only GET/HEAD. PostgREST runs those in a read-only
+   transaction, so SECURITY DEFINER RPCs can't write either. (024 and 026 both define the same
+   pre-request function and column, so they can run in either order.)
+3. `fn_is_shop_device()` is false for it, so send-sms refuses it.
+
+Register one (Authentication → Users → Add user first, with a strong password):
+
+```sql
+INSERT INTO device_auth.shop_devices (user_id, label, read_only)
+SELECT id, 'Owner phone', true FROM auth.users WHERE email = '<owner login email>'
+ON CONFLICT (user_id) DO UPDATE SET read_only = true, revoked_at = NULL;
+```
+
+Before 024 runs, the companion works too (023 lets any signed-in user use the anon policies) and lock 1
+already applies; lock 2 starts with 024. Cut it off like a till (`revoked_at = now()`).
+
 ## What this does not fix
 
 - **Any connected till can do everything.** The database knows *which device* is calling, not which
@@ -106,3 +129,4 @@ offline mode, and the session refreshes when the network is back.
 ## Changelog
 
 - 2026-12-13 — added (migrations 022–024, device gate, send-sms caller check).
+- 2026-12-13 — read-only owner-view logins (migration 026; 024 carries the same pre-request rule).

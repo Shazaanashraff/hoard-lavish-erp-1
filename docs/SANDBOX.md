@@ -76,6 +76,7 @@ that schema to supabase-js, and realtime listens on the same schema. Shop builds
 | `offers` · BOGO return | Return 1 of 2 BOGO pants via Exchange → "Offer re-priced" note, Customer Pays 0; DB exchange `returned_total` 0, `difference` 0, `unit_offer_discount` 5,000. |
 | `offline-offers` | Network cut (`context.setOffline`): offer created in Settings and a sale with it are queued (`Offline (2)`), nothing in the DB; network back → queue empties by itself; DB has the offer and the sale with `offer_discount` 5,000 and the `applied_offers` snapshot. |
 | `day-end-report` | Sale with an offer → Dashboard → Day End Report → Download PDF; the PDF contains the Offers table, the offer name, TOTAL OFFER DISCOUNTS and the day's offer total computed from the sandbox. |
+| `web-orders` | Website order life against the sandbox: place (store-style RPC) → confirm → pack → ready → dispatch → delivered becomes one `WEB` sale and stock is taken once; cancel puts stock back; an unpaid PayHere hold that expires releases its stock; overselling is refused. **Skips** unless `WEB_E2E_SERVICE_ROLE_KEY` (the project's service key, for the sandbox only) is in `.env.sandbox.local`. |
 | `guide-screenshots` | Not a test (skipped unless `GUIDE_SHOTS=1`): captures real screens from the sandbox for the staff Offers guide. `GUIDE_SHOTS=1 GUIDE_OUT=<dir> npm run test:e2e -- guide-screenshots` |
 
 ## Writing an e2e test

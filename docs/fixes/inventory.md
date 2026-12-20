@@ -91,6 +91,8 @@
 
 ---
 
+## Resolved
+
 ### INV-10 · P0 · BUG · `context/StoreContext.tsx` (`recordSupplierExpense` ~2426, offline replay ~504, auto-sync effect ~2853), `services/db/suppliers.ts:145`
 - **Found:** 2026-12-13, on live. `supplier_transactions` holds **74,016 copies of one supplier
   payment** (SHABIR, Rs 45,000, dated 30 Nov). All were written on the evening of 30 Nov; none in the
@@ -109,10 +111,7 @@
   and cap retries (don't re-trigger sync on `isSyncingOfflineQueue` flipping); use
   `forceQueueOnError` only for connectivity errors. Unit test: replay the same queued item twice →
   one row.
-- **Cleanup (data, waiting for the owner's OK — permanent delete):** keep the earliest copy, delete the
-  other 74,015 (match supplier_id, date, amount, type, reference, notes). Take a backup first.
-
-## Resolved
+- **Cleanup (DONE 2026-12-20, on live):** all 74,016 copies saved to `public.supplier_transactions_inv10_backup` (no access for app logins), 74,015 deleted, one kept (no timestamp column, so the lowest id). `supplier_transactions` now has 82 rows. Drop the backup table once the owner has checked the SHABIR balance.
 
 ### INV-09 · P0 · BUG · `services/db/settings.ts:53-56,77-80`, `context/StoreContext.tsx:1902-1911,1938-1947`, `services/localTagStore.ts:33-46`
 - **Problem:** `addCategory`/`addBrand` created a local optimistic record with a client-generated id

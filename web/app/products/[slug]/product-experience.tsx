@@ -6,7 +6,7 @@ import { useCart } from '@/components/cart';
 import { trackWithAttribution, track } from '@/components/track';
 import { useWishlist } from '@/components/wishlist';
 import { notifyBackInStockAction } from '@/app/actions/engage';
-import { stockLabel } from '@/lib/catalog-core';
+import { availabilityLabel } from '@/lib/catalog-core';
 import { formatLKR } from '@/lib/money';
 import { Garment, swatchFor } from '@/components/garment';
 import { Icon } from '@/components/icons';
@@ -48,7 +48,10 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
   const shown = media[Math.min(mediaIndex, Math.max(0, media.length - 1))];
 
   const price = variant?.price ?? product.minPrice;
-  const label = variant ? stockLabel(variant.stock, lowStockThreshold) : null;
+  // A number the admin set in the POS shows even before a size is picked; otherwise the usual low-stock rule per size.
+  const label = variant
+    ? availabilityLabel(variant.stock, lowStockThreshold, product.urgencyLeft)
+    : product.urgencyLeft !== null ? availabilityLabel(product.totalStock, lowStockThreshold, product.urgencyLeft) : null;
   const soldOut = variant ? variant.stock <= 0 : product.totalStock <= 0;
   const saved = product.compareAtPrice && product.compareAtPrice > price ? product.compareAtPrice : null;
 
@@ -144,7 +147,7 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
         )}
 
         <div className="grid gap-3">
-          {label && !needSize && <p className={`text-sm font-medium ${soldOut ? 'text-muted' : 'text-gold'}`}>{label}</p>}
+          {label && (!needSize || product.urgencyLeft !== null) && <p className={`text-sm font-medium ${soldOut ? 'text-muted' : 'text-gold'}`}>{label}</p>}
           {!soldOut || needSize ? (
             <button
               disabled={needSize || !variant}

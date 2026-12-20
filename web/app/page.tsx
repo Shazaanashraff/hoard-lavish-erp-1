@@ -9,6 +9,7 @@ import { loadLiveOffers } from '@/lib/store-data';
 import { isDbConfigured } from '@/lib/supabase-server';
 import { formatLKR } from '@/lib/money';
 import { Garment } from '@/components/garment';
+import { HeroCarousel } from '@/components/hero-carousel';
 import { Arrow } from '@/components/icons';
 import type { WebCollection, WebProduct } from '@/lib/types';
 import { ProductCard } from './product-card';
@@ -70,19 +71,9 @@ async function Hero() {
 }
 
 function HeroMedia({ hero }: { hero: HomeHero }) {
-  if (hero.videoUrl) {
-    return (
-      <video
-        className="kb absolute inset-0 h-full w-full object-cover" src={hero.videoUrl} poster={hero.posterUrl ?? undefined}
-        autoPlay muted loop playsInline preload="metadata" aria-hidden
-      />
-    );
-  }
-  if (hero.posterUrl) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img className="kb absolute inset-0 h-full w-full object-cover" src={hero.posterUrl} alt="" />;
-  }
-  // No video yet: the dark space from the board, with a faint garment line.
+  // Set in the POS (Website → Home banner): one image or video, or several as a carousel.
+  if (hero.slides.length > 0) return <HeroCarousel slides={hero.slides} intervalSec={hero.intervalSec} />;
+  // No media yet: the dark space from the board, with a faint garment line.
   return (
     <div className="kb absolute inset-0 bg-[radial-gradient(120%_90%_at_60%_35%,#3A352F_0%,#26231F_55%,#171513_100%)]">
       <div className="absolute inset-x-0 top-0 h-[var(--vh)]">

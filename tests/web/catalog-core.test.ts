@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildProduct, compareSizes, resolvePrice, stockLabel, type GroupRow, type VariantRow } from '../../web/lib/catalog-core';
+import { availabilityLabel, buildProduct, compareSizes, parseUrgencyLeft, resolvePrice, stockLabel, type GroupRow, type VariantRow } from '../../web/lib/catalog-core';
 
 const group: GroupRow = {
   id: 'g1', slug: 'nt-relax-pant', title: 'Nt Relax Pant', section: 'CLOTHING', description: '',
@@ -42,5 +42,40 @@ describe('web catalogue rules', () => {
 
   it('drops a product with no published variants', () => {
     expect(buildProduct(group, [], [], new Map())).toBeNull();
+  });
+
+  describe('"only N left" set by the admin', () => {
+    it('accepts a whole number 1–99 and nothing else', () => {
+      expect(parseUrgencyLeft(3)).toBe(3);
+      expect(parseUrgencyLeft('7')).toBe(7);
+      expect(parseUrgencyLeft(99)).toBe(99);
+      for (const bad of [0, -2, 100, 120, 2.5, '', ' ', 'abc', null, undefined, NaN, {}, true]) expect(parseUrgencyLeft(bad)).toBeNull();
+    });
+
+    it('shows the number as typed while the product is in stock', () => {
+      expect(availabilityLabel(20, 5, 3)).toBe('Only 3 left');
+      expect(availabilityLabel(2, 5, 7)).toBe('Only 7 left');
+      expect(availabilityLabel(1, 5, 1)).toBe('Only 1 left');
+    });
+
+    it('never hides a sold-out product behind the number', () => {
+      expect(availabilityLabel(0, 5, 3)).toBe('Sold out');
+      expect(availabilityLabel(-1, 5, 3)).toBe('Sold out');
+    });
+
+    it('falls back to the normal low-stock rule when no number is set', () => {
+      expect(availabilityLabel(20, 5, null)).toBeNull();
+      expect(availabilityLabel(4, 5, null)).toBe('Only 4 left');
+      expect(availabilityLabel(0, 5, null)).toBe('Sold out');
+    });
+
+    it('is read from the group details when the product is built', () => {
+      const withNumber = buildProduct({ ...group, details: { urgencyLeft: 4 } }, [variant('a', 'Black', '32', 5790)], [], new Map([['a', 30]]));
+      expect(withNumber!.urgencyLeft).toBe(4);
+      const junk = buildProduct({ ...group, details: { urgencyLeft: 'lots' } }, [variant('a', 'Black', '32', 5790)], [], new Map([['a', 30]]));
+      expect(junk!.urgencyLeft).toBeNull();
+      const none = buildProduct(group, [variant('a', 'Black', '32', 5790)], [], new Map([['a', 30]]));
+      expect(none!.urgencyLeft).toBeNull();
+    });
   });
 });

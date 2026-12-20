@@ -29,6 +29,8 @@ export interface WebProduct {
   section: WebSection;
   description: string;
   details: Record<string, unknown>;
+  /** Admin's custom "only N left" number (1–99), or null for none. See `availabilityLabel`. */
+  urgencyLeft: number | null;
   compareAtPrice: number | null;
   variants: WebVariant[];
   media: WebMedia[];

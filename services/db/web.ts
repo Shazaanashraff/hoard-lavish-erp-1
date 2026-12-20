@@ -5,6 +5,8 @@ import type {
   WebOrderSummary, WebVariantLink, WebOrderStatus, WebOrderDetail, WebSettings, WebShippingRate, WebCoupon, WebAddition, WebPage,
 } from '../../types';
 import type { SupabaseErrorLike } from './shared';
+import { heroToData, normalizeHero, validateHero, type HomeHero } from '../../web/lib/hero-core';
+import { parseUrgencyLeft } from '../../web/lib/catalog-core';
 
 /** True when the error means the web_* tables / RPCs don't exist on this database yet. */
 export function isWebStoreMissing(err: unknown): boolean {
@@ -250,17 +252,73 @@ export async function saveWebPage(p: WebPage): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Home banner (hero): web_content_blocks, placement 'home_hero'. Rules live in web/lib/hero-core.ts.
+// ---------------------------------------------------------------------------------------------
+export async function fetchWebHero(): Promise<HomeHero> {
+  const { data, error } = await supabase.from('web_content_blocks').select('data').eq('placement', 'home_hero')
+    .order('sort').limit(1).maybeSingle();
+  if (error) throw error;
+  return normalizeHero(data?.data);
+}
+
+export async function saveWebHero(h: HomeHero): Promise<void> {
+  const problem = validateHero(h);
+  if (problem) throw new Error(problem);
+  const { data: existing, error: e1 } = await supabase.from('web_content_blocks').select('id').eq('placement', 'home_hero')
+    .order('sort').limit(1).maybeSingle();
+  if (e1) throw e1;
+  const row = { placement: 'home_hero', data: heroToData(h), is_active: true, starts_at: null, ends_at: null, updated_at: new Date().toISOString() };
+  const { error } = existing
+    ? await supabase.from('web_content_blocks').update(row).eq('id', existing.id)
+    : await supabase.from('web_content_blocks').insert(row);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------------------------
+// "Only N left": a number the admin shows under a website product (web_product_groups.details.urgencyLeft)
+// ---------------------------------------------------------------------------------------------
+/** groupId → the number set for it. Only groups that have one are returned. */
+export async function fetchWebUrgency(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.from('web_product_groups').select('id, urgency:details->>urgencyLeft')
+    .not('details->>urgencyLeft', 'is', null);
+  if (error) throw error;
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as unknown as { id: string; urgency: string | null }[]) {
+    const n = parseUrgencyLeft(r.urgency);
+    if (n !== null) out[r.id] = n;
+  }
+  return out;
+}
+
+/** Set (1–99) or clear (null) the number. Keeps every other key in the group's details. */
+export async function setWebUrgencyLeft(groupId: string, value: number | null): Promise<void> {
+  if (value !== null && parseUrgencyLeft(value) === null) throw new Error('Enter a whole number from 1 to 99, or leave it empty.');
+  const { data, error: e1 } = await supabase.from('web_product_groups').select('details').eq('id', groupId).single();
+  if (e1) throw e1;
+  const details = { ...((data?.details ?? {}) as Record<string, unknown>) };
+  if (value === null) delete details.urgencyLeft;
+  else details.urgencyLeft = value;
+  const { error } = await supabase.from('web_product_groups').update({ details, updated_at: new Date().toISOString() }).eq('id', groupId);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Tell the store its cached catalogue changed (best effort: the store also refreshes on its own)
 // ---------------------------------------------------------------------------------------------
 let cachedStoreLink: { siteUrl: string; secret: string; at: number } | null = null;
 
+/** Where the store lives and the shared secret (web_settings). Cached for five minutes. */
+export async function getStoreLink(): Promise<{ siteUrl: string; secret: string }> {
+  if (!cachedStoreLink || Date.now() - cachedStoreLink.at > 5 * 60_000) {
+    const { data } = await supabase.from('web_settings').select('site_url, revalidate_secret').eq('id', 1).maybeSingle();
+    cachedStoreLink = { siteUrl: data?.site_url ?? '', secret: data?.revalidate_secret ?? '', at: Date.now() };
+  }
+  return { siteUrl: cachedStoreLink.siteUrl, secret: cachedStoreLink.secret };
+}
+
 export async function refreshStoreCache(tags: string[] = ['catalog']): Promise<boolean> {
   try {
-    if (!cachedStoreLink || Date.now() - cachedStoreLink.at > 5 * 60_000) {
-      const { data } = await supabase.from('web_settings').select('site_url, revalidate_secret').eq('id', 1).maybeSingle();
-      cachedStoreLink = { siteUrl: data?.site_url ?? '', secret: data?.revalidate_secret ?? '', at: Date.now() };
-    }
-    const { siteUrl, secret } = cachedStoreLink;
+    const { siteUrl, secret } = await getStoreLink();
     if (!siteUrl || !secret) return false;
     const res = await fetch(`${siteUrl}/api/revalidate`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret, tags }),

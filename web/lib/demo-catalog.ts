@@ -18,6 +18,8 @@ interface Seed {
   /** Units per variant; a number per colour lets one colour run low or sell out. */
   stock: number | Record<string, number>;
   compareAt?: number;
+  /** Admin's custom "only N left" number, to preview that look. */
+  urgencyLeft?: number;
   description: string;
   /** Colour -> Drive file id of that colour's photo. */
   photos?: Record<string, string>;
@@ -57,7 +59,7 @@ const SEEDS: Seed[] = [
   { slug: 'nt-korean-linen-pant', title: 'NT Korean linen pant', price: 6450, colors: ['Sand', 'Black', 'Olive'], sizes: WAIST, stock: 4,
     details: { Fabric: 'Loxley canvas linen', Fit: 'Relaxed, gently tapered', Care: 'Cool wash, line dry' },
     description: 'Unstructured comfort in a premium canvas linen with a rich woven texture. A roomier fit through the seat and thigh that tapers gently down the leg, with a front button closure. Beach days, markets or easy evenings.' },
-  { slug: 'hoard-chino', title: 'Hoard chino', price: 5450, colors: ['Khaki', 'Navy', 'Black', 'Stone'], sizes: WAIST, stock: 6,
+  { slug: 'hoard-chino', title: 'Hoard chino', price: 5450, colors: ['Khaki', 'Navy', 'Black', 'Stone'], sizes: WAIST, stock: 6, urgencyLeft: 3,
     details: { Fabric: 'Premium twill', Fit: 'Tailored', Care: 'Machine wash cold' },
     description: 'Everyday chinos in a durable premium twill with a clean structure and all-day comfort. A tailored fit that dresses up or down. Picture colours may differ slightly from the real thing.' },
   { slug: 'heavy-oversized-tee', title: 'Heavy oversized tee', price: 3450, colors: ['Black', 'Ecru', 'Navy', 'Rust'], sizes: SIZES, stock: 8,
@@ -85,6 +87,7 @@ function build(seed: Seed, i: number): WebProduct {
     section: 'CLOTHING',
     description: seed.description,
     details: seed.details ?? { Fabric: '100% cotton', Fit: 'Relaxed', Care: 'Cool wash, line dry' },
+    urgencyLeft: seed.urgencyLeft ?? null,
     compareAtPrice: seed.compareAt ?? null,
     variants,
     media: [

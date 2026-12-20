@@ -13,3 +13,4 @@ export * from './db/transfers';
 export * from './db/sms';
 export * from './db/offers';
 export * from './db/web';
+export * from './db/webMedia';

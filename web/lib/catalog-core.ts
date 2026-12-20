@@ -71,6 +71,25 @@ export function stockLabel(stock: number, threshold: number): string | null {
   return null;
 }
 
+/** Highest "only N left" number the admin may set. */
+export const URGENCY_MAX = 99;
+
+/** The admin's "only N left" number from `details.urgencyLeft`: a whole number 1–99, anything else means off. */
+export function parseUrgencyLeft(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : Number.NaN;
+  return Number.isInteger(n) && n >= 1 && n <= URGENCY_MAX ? n : null;
+}
+
+/**
+ * What the shopper is told about availability. Sold out always wins (there is nothing to buy). Otherwise a number
+ * the admin set is shown exactly as typed; with none, the normal low-stock rule applies (`stockLabel`).
+ */
+export function availabilityLabel(stock: number, threshold: number, urgencyLeft: number | null): string | null {
+  if (stock <= 0) return 'Sold out';
+  if (urgencyLeft !== null) return `Only ${urgencyLeft} left`;
+  return stockLabel(stock, threshold);
+}
+
 export function buildProduct(
   group: GroupRow,
   variants: VariantRow[],
@@ -115,6 +134,7 @@ export function buildProduct(
     section: group.section,
     description: group.description,
     details: group.details ?? {},
+    urgencyLeft: parseUrgencyLeft((group.details ?? {}).urgencyLeft),
     compareAtPrice: num(group.compare_at_price),
     variants: vs,
     media: ms,

@@ -8,11 +8,14 @@ import { webGroupKey } from '../../utils/webGrouping';
 import { extractDbErrorMessage } from '../../utils/errors';
 import OrdersTab from './OrdersTab';
 import SettingsTab from './SettingsTab';
+import HeroTab from './HeroTab';
+import UrgencyField from './UrgencyField';
+import * as db from '../../services/supabaseService';
 import type { Product } from '../../types';
 
 // Website section (docs/map/website.md): orders (with lifecycle actions), "On website" publishing, and store settings.
-// Collections, media and analytics tabs land with the store build.
-type Tab = 'ORDERS' | 'PRODUCTS' | 'SETTINGS';
+// Home banner = the big picture/video carousel on the store's home page. Collections and analytics tabs land with the store build.
+type Tab = 'ORDERS' | 'PRODUCTS' | 'BANNER' | 'SETTINGS';
 
 const Website: React.FC = () => {
   const { products, webStoreStatus, webVariantLinks, webOrders, refreshWebsite, setProductOnWebsite, currentBranch, clearWebNewOrders } = useStore();
@@ -22,11 +25,15 @@ const Website: React.FC = () => {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
+  // groupId -> the "Only N left" number shown on the store (only groups that have one)
+  const [urgency, setUrgency] = useState<Record<string, number>>({});
 
   const load = async () => {
     setLoading(true);
     try {
       await refreshWebsite();
+      // Separate and forgiving: a failure here must not hide the orders and products.
+      setUrgency(await db.fetchWebUrgency().catch(() => ({})));
     } catch (err) {
       setError(extractDbErrorMessage(err, 'Could not load website data. Check the connection.'));
     } finally {
@@ -103,6 +110,7 @@ const Website: React.FC = () => {
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
         <TabButton<Tab> id="ORDERS" label={`Orders (${webOrders.length})`} activeTab={tab} onSelect={setTab} />
         <TabButton<Tab> id="PRODUCTS" label={`Products (${publishedCount} on web)`} activeTab={tab} onSelect={setTab} />
+        <TabButton<Tab> id="BANNER" label="Home banner" activeTab={tab} onSelect={setTab} />
         <TabButton<Tab> id="SETTINGS" label="Settings" activeTab={tab} onSelect={setTab} />
       </div>
 
@@ -116,6 +124,8 @@ const Website: React.FC = () => {
             <p className="mb-3 text-xs text-slate-500">
               Each name below is one product page on the website; its colours and sizes are the POS products under it.
               Tick the ones to sell online. New products are added in Inventory first.
+              The “Only __ left” box puts that number under the product on the website to nudge buyers: it shows exactly what you type
+              (not the real stock), and a product that is really sold out still says Sold out. Leave it empty to switch it off.
             </p>
             <div className="relative mb-3">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -131,6 +141,7 @@ const Website: React.FC = () => {
                 const onCount = items.filter(p => webVariantLinks[p.id]?.isPublished).length;
                 const all = onCount === items.length;
                 const anyBusy = items.some(p => busy[p.id]);
+                const groupId = items.map(p => webVariantLinks[p.id]).find(l => l?.isPublished)?.groupId;
                 return (
                   <li key={key}>
                     <div className="flex items-center gap-3 px-3 py-2">
@@ -141,6 +152,12 @@ const Website: React.FC = () => {
                         <p className="truncate text-sm font-semibold text-slate-800">{key}</p>
                         <p className="text-xs text-slate-400">{items.length} variant{items.length === 1 ? '' : 's'} · {onCount} on website</p>
                       </div>
+                      {groupId && (
+                        <UrgencyField
+                          groupId={groupId} value={urgency[groupId]} onError={setError}
+                          onSaved={(g, n) => setUrgency(prev => { const next = { ...prev }; if (n === null) delete next[g]; else next[g] = n; return next; })}
+                        />
+                      )}
                       <label className="flex items-center gap-2 text-xs text-slate-600">
                         <input
                           type="checkbox"
@@ -174,6 +191,8 @@ const Website: React.FC = () => {
             </ul>
           </div>
         )}
+
+        {tab === 'BANNER' && <HeroTab onError={setError} />}
 
         {tab === 'SETTINGS' && <SettingsTab onError={setError} />}
       </div>

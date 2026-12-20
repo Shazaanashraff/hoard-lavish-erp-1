@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Garment, swatchFor } from '@/components/garment';
+import { availabilityLabel } from '@/lib/catalog-core';
 import { formatLKR } from '@/lib/money';
 import type { WebProduct } from '@/lib/types';
 
@@ -7,7 +8,9 @@ import type { WebProduct } from '@/lib/types';
 export function ProductCard({ product, compact = false, newTag = false }: { product: WebProduct; compact?: boolean; newTag?: boolean }) {
   const image = product.media.find(m => m.kind === 'IMAGE');
   const soldOut = product.totalStock <= 0;
-  const low = !soldOut && product.totalStock <= 3;
+  // A number the admin set in the POS shows under the product (urgency); otherwise the usual low-stock tag on the photo.
+  const custom = product.urgencyLeft !== null ? availabilityLabel(product.totalStock, 3, product.urgencyLeft) : null;
+  const low = !soldOut && !custom && product.totalStock <= 3;
   const tag = soldOut ? 'Sold out' : low ? `Only ${product.totalStock} left` : product.compareAtPrice && product.compareAtPrice > product.minPrice ? 'Offer' : newTag ? 'New' : null;
   const price = product.minPrice === product.maxPrice ? formatLKR(product.minPrice) : `From ${formatLKR(product.minPrice)}`;
   const size = compact ? 'text-[13px]' : 'text-[13px] md:text-[15px]';
@@ -27,6 +30,7 @@ export function ProductCard({ product, compact = false, newTag = false }: { prod
         <span>{product.title}</span>
         <span className="whitespace-nowrap text-muted">{soldOut ? 'Notify me' : price}</span>
       </div>
+      {custom && !soldOut && <p className="-mt-1 text-xs font-medium leading-4 text-gold">{custom}</p>}
       {product.colors.length > 1 && (
         <div className="flex gap-1.5" aria-label={`${product.colors.length} colours`}>
           {product.colors.slice(0, 6).map(c => (

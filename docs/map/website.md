@@ -3,7 +3,7 @@
 > The hoardlavish.com store (Next.js, `web/`) and the POS screen that runs it: which POS products
 > are on sale online, and web orders. Same Supabase project and the same stock as the shops.
 >
-> Status: BUILT, not yet live-tested end to end (see Gotchas) · Last verified against code: 2026-12-20 · Commit: feat/website-and-owner-pwa
+> Status: BUILT, not yet live-tested end to end (see Gotchas) · Last verified against code: 2026-12-20 · Commit: claude/pensive-pascal-nhjlau (home banner + "only N left" on top of feat/store-design)
 
 Read this file (and `docs/fixes/website.md`) before editing this feature. Plan and decisions:
 `docs/ecommerce/01-DECISIONS.md`, `docs/ecommerce/03-ARCHITECTURE.md`. If the code and this doc
@@ -19,6 +19,13 @@ disagree, **the code wins**: fix the doc in the same change.
 | `components/Website/OrdersTab.tsx` + `orderActions.ts` | Orders list, detail drawer, and the buttons an order shows at each step (mirrors `fn_web_set_order_status`) |
 | `components/Website/SettingsTab.tsx` | Store settings, delivery charges, coupons, checkout fees, policy pages |
 | `services/db/web.ts` | POS DB layer: links, publish, orders + lifecycle RPCs, reserved stock, settings/rates/coupons/fees/pages, `refreshStoreCache` |
+| `components/Website/HeroTab.tsx` | POS **Home banner** tab: heading/text/button + up to 6 image/video slides (upload or paste a link) |
+| `components/Website/UrgencyField.tsx` | The "Only __ left" box on each product row in the Products tab |
+| `services/db/webMedia.ts` | POS → R2 upload client (asks the store for a presigned link, shrinks big photos, PUTs the file) |
+| `web/lib/hero-core.ts` | Pure hero rules: read/validate/save shape of the banner. Imported by the store, the POS editor and tests |
+| `web/lib/media-core.ts`, `web/lib/r2.ts`, `web/app/api/media/sign/route.ts` | Upload rules (types, sizes, key names), R2 config + presigned PUT, and the route the POS calls |
+| `web/components/hero-carousel.tsx` | Client carousel for the home hero (cross-fade, dots, swipe, pause) |
+| `web/lib/home-content.ts` | Reads the `home_hero` content block (cached, tag `home`) |
 | `utils/webAlert.ts` | New-order chime (Web Audio) |
 | `utils/webGrouping.ts` | Client copy of `fn_web_group_key`, used to preview product grouping |
 | `supabase/migrations/025_web_store.sql` | All `web_*` / `analytics_*` tables and the `fn_web_*` RPCs (the real logic) |
@@ -75,6 +82,22 @@ disagree, **the code wins**: fix the doc in the same change.
 - **Store reads.** The Next.js server uses the service_role key (`server-only`), `SUPABASE_DB_SCHEMA`
   picks `public` or `sandbox`. Catalogue functions are `'use cache'` with tag `catalog`; the POS
   calls `/api/revalidate` after changes (wired: see Cache refresh).
+- **Home banner.** POS → Website → **Home banner** edits one `web_content_blocks` row (`placement = 'home_hero'`):
+  `{ title, body, ctaLabel, ctaHref, intervalSec, slides: [{ kind: IMAGE|VIDEO, url, posterUrl?, alt? }] }`.
+  Save → `saveWebHero` → `refreshStoreCache(['catalog','home'])`. The store (`getHomeHero` → `normalizeHero`) drops
+  anything unsafe (non-https links, more than 6 slides) and falls back to the built-in banner. One slide = plain banner
+  (a video loops); two or more = carousel (images change after `intervalSec`, a video moves on when it ends, a 45 s
+  safety timer, paused while the tab is hidden or with reduced-motion; dots, swipe and a Pause button). Old rows with a
+  single `videoUrl`/`posterUrl` still work.
+- **Banner uploads.** POS → `POST <site_url>/api/media/sign { secret, contentType, size }` (same `revalidate_secret` as
+  `/api/revalidate`, constant-time compare) → the store returns a 5-minute presigned R2 `PUT` link that pins the content
+  type and length, plus the public URL → the POS `PUT`s straight to R2 (so no file passes through the store or Supabase).
+  Objects are named `hero/<yyyymmdd>-<random>.<ext>` (nothing from the file name). Big photos are shrunk in the POS first
+  (2400 px, WebP). Without the `R2_*` variables the route answers 503 and the POS says to paste a link instead.
+- **"Only N left".** `web_product_groups.details.urgencyLeft` (1–99) per website product, set in the Products tab.
+  `availabilityLabel()` (catalog-core): sold out always wins; otherwise the number is shown **as typed**; with none the normal
+  low-stock rule applies. Shown under the price on the product page (even before a size is chosen, hidden for a size that is
+  itself out of stock) and under the price on product cards. No migration: it lives in the existing `details` JSON.
 - **Analytics.** The browser sends event batches to `/api/track`; `aggregate()` folds them into
   daily rows and calls `fn_analytics_ingest` once. No raw events are stored.
 
@@ -90,6 +113,10 @@ disagree, **the code wins**: fix the doc in the same change.
   `DISPATCHED` → `DELIVERED` (delivery) or `READY` → `COLLECTED` (pick-up); `CANCELLED` (until READY)
   and `FAILED_DELIVERY` release stock through `fn_web_release_order`. Read-only owner logins are refused
   by `device_auth.assert_shop_writer()` inside every shop-callable RPC.
+- **Urgency number is not stock.** The admin's number does not change, reserve or reflect stock; it is display only.
+  It may be higher or lower than the real count (decision 2026-12-20: fully custom). Real stock 0 still shows Sold out.
+- **Banner limits:** 1–6 slides, 3–20 s per image, https links only, button link = a site path (`/collections`) or https.
+  Uploads: JPG/PNG/WebP/AVIF ≤ 8 MB, MP4/WebM ≤ 40 MB.
 - **Offers on the web:** only offers whose `channels` include `WEB`; the engine is the POS one.
 - **Money rule:** the browser sends only product ids, quantities and codes; every price is recomputed
   on the server.
@@ -104,6 +131,9 @@ disagree, **the code wins**: fix the doc in the same change.
 | `setWebOrderStatus / markWebOrderPaid` | Move an order along its life | RPC `fn_web_set_order_status` / `fn_web_mark_paid` |
 | `fetchWebReservedStock()` | Units held for unfinished web orders | view `v_web_reserved_stock` |
 | `saveWebSettings / *WebShippingRate / *WebCoupon / *WebAddition / saveWebPage` | Settings tab saves | `web_settings`, `web_shipping_rates`, `web_coupons`, `web_checkout_additions`, `web_content_blocks` (placement `page:<slug>`) |
+| `fetchWebHero / saveWebHero` | Read / save the home banner | `web_content_blocks` (placement `home_hero`) |
+| `uploadWebMedia(file)` | Upload a banner image/video to R2 | store `/api/media/sign`, then R2 |
+| `fetchWebUrgency / setWebUrgencyLeft(groupId, n)` | Read / set the "Only N left" number (merges into `details`) | `web_product_groups.details` |
 | `setProductOnWebsite(id, on)` | Publish / unpublish one POS product | RPC `fn_web_set_product_published` |
 | `getProducts()` / `getProductBySlug()` / `getCollections()` (store) | Cached catalogue | `web_product_groups`, `web_product_variants`, `web_media`, `product_branch_stock` |
 | `POST /api/track` (store) | Daily analytics roll-up | RPC `fn_analytics_ingest` |
@@ -126,6 +156,12 @@ disagree, **the code wins**: fix the doc in the same change.
 - Run `npm run web:sync-offers` after any change to `utils/offers.ts` (`tests/web/offers-sync.test.ts` fails otherwise).
 - The size chart numbers in `web/lib/size-chart.ts` are placeholders until the owner confirms them (or
   saves a `size_chart` content block). Policy page text comes from the Settings → Pages editor.
+- **Banner uploads need one-time setup (owner):** an R2 bucket with a public domain, the five `R2_*` variables on the
+  store (`web/.env.example`), and a bucket CORS rule that allows `PUT` with the `Content-Type` header from any origin
+  (the POS is a desktop app, so its origin is not fixed; the presigned link is the guard). Until then use "paste a link".
+  The presign + route were checked against a local server with dummy keys; **a real upload to R2 has not been run**.
+- The POS CSP (`index.html`) now allows `https:` images/media (banner previews of pasted links) and `*.r2.cloudflarestorage.com` for uploads.
+- The `home` cache tag is refreshed only by the POS Save; the hero is also cached for hours by itself.
 - **Not yet verified end to end:** the store has never run against a database here (no service-role key
   on the dev machine). The order RPCs were verified in the sandbox with SQL; the pages build clean.
   Put `SUPABASE_SERVICE_ROLE_KEY` etc. in `web/.env.local` (see `web/.env.example`) and place a test
@@ -144,9 +180,19 @@ disagree, **the code wins**: fix the doc in the same change.
 | Store pricing (offers → coupon → delivery → fees → gift card) | Yes | `tests/web/checkout-core.test.ts` |
 | Offers engine copy in step with the POS | Yes | `tests/web/offers-sync.test.ts` |
 | Size recommendation | Yes | `tests/web/size-chart.test.ts` |
+| Banner rules (read/validate/save shape, legacy rows, limits, reorder) | Yes | `tests/web/hero-core.test.ts` |
+| Upload rules + image shrink sizes | Yes | `tests/web/media-core.test.ts` |
+| R2 presigned link (signed headers, no checksum params, no secret in link) | Yes | `tests/web/r2-presign.test.ts` |
+| "Only N left" rule and parsing | Yes | `tests/web/catalog-core.test.ts` |
+| Home banner tab UI (add link/upload, reorder, limits, save, discard) | Yes | `tests/website-hero-tab.test.tsx` |
+| "Only N left" box | Yes | `tests/website-urgency-field.test.tsx` |
+| Banner + urgency DB layer; upload client | Yes | `tests/website-hero-db.test.ts`, `tests/website-media-upload.test.ts` |
+| Carousel in a real browser (auto-advance, dots, pause; desktop + mobile) | Checked by hand 2026-12-20, no spec | — |
+| Banner / urgency through the real POS + store (Playwright, sandbox) | No | — |
 | POS "On website" tick, Settings tab, order drawer UI | No | — |
 
 ---
 
 - 2026-12-13 uncommitted — initial documentation (groundwork: migration 025, store scaffold, POS Website shell).
 - 2026-12-20 feat/website-and-owner-pwa — store pages, checkout, SMS sign-in, PayHere, POS order lifecycle, Settings editor, new-order alert, held-for-web counts; 025 applied live.
+- 2026-12-20 claude/pensive-pascal-nhjlau — POS-editable home banner (image/video, carousel, R2 upload) and the admin "Only N left" number under products. No migration.

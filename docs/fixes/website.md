@@ -36,6 +36,29 @@ Severity and category legend lives in [README.md](./README.md).
 - **Problem:** only PayHere (when configured), COD and bank transfer are offered. The order RPCs already hold stock for Koko/MintPay.
 - **Fix:** add the providers' notification routes next to `/api/payhere/notify`.
 
+### WEB-07 · P1 · FEATURE · `web/app/api/media/sign/route.ts`
+- **Problem:** banner uploads were built and tested with dummy keys only. No R2 bucket, public domain or CORS rule exists yet, and no real upload has run.
+- **Impact:** the Upload button answers "Uploads are not set up" (paste a link still works) until the owner does the setup in `docs/map/website.md` → Gotchas.
+- **Fix:** create the bucket + public domain + CORS (`PUT`, header `Content-Type`), set the five `R2_*` variables on the store, upload one image and one video from the POS, then move this to Resolved.
+
+### WEB-08 · P1 · LEGAL · `web/lib/catalog-core.ts` (`availabilityLabel`)
+- **Problem:** the "Only N left" number is fully custom by decision (2026-12-20): it can say 3 while the shelf holds 40. Telling shoppers a false quantity is "fake urgency"; consumer-protection rules (and card/ad platforms) treat it as misleading, and a shopper who buys "the last 3" and sees the page still say 3 may complain.
+- **Impact:** complaint / chargeback / policy risk on the shop's reputation; not a stock or money bug (the number never changes stock).
+- **Fix (if wanted):** cap the shown number by real stock (`min(number, stock)`), or only show it while real stock ≤ a threshold. One line in `availabilityLabel`; the tests in `tests/web/catalog-core.test.ts` document the current rule.
+
+### WEB-09 · P2 · TEST · `tests/e2e/`
+- **Problem:** no Playwright spec covers the Home banner tab or the "Only N left" box through the real POS and store; they need the sandbox keys that are not on the dev machine. The carousel was driven in Chromium by hand only.
+- **Fix:** add `tests/e2e/web-hero.e2e.ts` (set slides + number in the POS, read the rows back, load the store page) before the next release.
+
+### WEB-10 · P2 · UX · `services/db/web.ts` (`setWebUrgencyLeft`)
+- **Problem:** the number is saved by reading the group's `details`, changing one key and writing it back. Two admins saving different keys of the same group within the same moment could overwrite each other.
+- **Impact:** very unlikely (only this key is edited from the POS today). **Fix:** move it into a small RPC using `jsonb_set` if more keys are ever edited.
+
+### WEB-11 · P2 · SECURITY · `index.html` (POS CSP)
+- **Problem:** to preview pasted banner links the POS now allows images and media from any `https:` host.
+- **Impact:** only affects what the POS window can display; scripts, frames and `connect-src` are unchanged apart from `*.r2.cloudflarestorage.com`.
+- **Fix:** if it matters, narrow `img-src`/`media-src` to the R2 public domain and drop "paste a link".
+
 ---
 
 ## Resolved

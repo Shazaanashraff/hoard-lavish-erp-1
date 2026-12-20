@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getProductBySlug, getProducts, getSettings } from '@/lib/catalog';
 import { ProductExperience } from './product-experience';
+import { ProductCard } from '../../product-card';
 
 export async function generateStaticParams() {
   const products = await getProducts();
@@ -39,6 +40,7 @@ async function ProductDetail({ slug }: { slug: string }) {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <ProductExperience product={product} lowStockThreshold={settings.lowStockThreshold} />
+      <MoreLikeThis current={product.id} />
     </>
   );
 }
@@ -51,5 +53,21 @@ export default async function ProductPage({ params }: PageProps<'/products/[slug
         <ProductDetail slug={slug} />
       </Suspense>
     </section>
+  );
+}
+
+/** "You may also like": in-stock pieces from the same section, newest first. */
+async function MoreLikeThis({ current }: { current: string }) {
+  const all = await getProducts();
+  const me = all.find(p => p.id === current);
+  const picks = all.filter(p => p.id !== current && p.totalStock > 0 && (!me || p.section === me.section)).slice(0, 4);
+  if (picks.length === 0) return null;
+  return (
+    <div className="mt-16 grid gap-5 md:mt-24 md:gap-8">
+      <h2 className="text-[24px] leading-[1.1] md:text-[34px]">You may also like</h2>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-7 md:grid-cols-4 md:gap-6">
+        {picks.map(p => <ProductCard key={p.id} product={p} />)}
+      </div>
+    </div>
   );
 }

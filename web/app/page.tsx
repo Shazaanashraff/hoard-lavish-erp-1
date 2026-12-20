@@ -86,7 +86,7 @@ function HeroMedia({ hero }: { hero: HomeHero }) {
   return (
     <div className="kb absolute inset-0 bg-[radial-gradient(120%_90%_at_60%_35%,#3A352F_0%,#26231F_55%,#171513_100%)]">
       <div className="absolute inset-x-0 top-0 h-[var(--vh)]">
-        <Garment title="shirt" dark size="min(64vw, 30vw + 200px)" className="max-md:place-items-start max-md:pt-[12vh]" />
+        <Garment title="shirt" dark size="max(30vw, min(64vw, 420px))" className="max-md:items-start max-md:pt-[12vh]" />
       </div>
     </div>
   );

@@ -6,29 +6,16 @@ import AlertPopup from '../shared/AlertPopup';
 import { fmtCurrency } from '../../utils/formatters';
 import { webGroupKey } from '../../utils/webGrouping';
 import { extractDbErrorMessage } from '../../utils/errors';
+import OrdersTab from './OrdersTab';
+import SettingsTab from './SettingsTab';
 import type { Product } from '../../types';
 
-// Website section (docs/map/website.md). Groundwork: orders list + "On website" publishing.
-// Collections, media, discounts, analytics and settings tabs land with the store build.
+// Website section (docs/map/website.md): orders (with lifecycle actions), "On website" publishing, and store settings.
+// Collections, media and analytics tabs land with the store build.
 type Tab = 'ORDERS' | 'PRODUCTS' | 'SETTINGS';
 
-const STATUS_STYLE: Record<string, string> = {
-  PENDING_PAYMENT: 'bg-slate-100 text-slate-600',
-  PLACED: 'bg-amber-100 text-amber-800',
-  CONFIRMED: 'bg-blue-100 text-blue-800',
-  PACKING: 'bg-blue-100 text-blue-800',
-  READY: 'bg-indigo-100 text-indigo-800',
-  DISPATCHED: 'bg-violet-100 text-violet-800',
-  DELIVERED: 'bg-green-100 text-green-800',
-  COLLECTED: 'bg-green-100 text-green-800',
-  CANCELLED: 'bg-red-100 text-red-700',
-  FAILED_DELIVERY: 'bg-red-100 text-red-700',
-  RETURNED: 'bg-orange-100 text-orange-800',
-  REFUNDED: 'bg-orange-100 text-orange-800',
-};
-
 const Website: React.FC = () => {
-  const { products, webStoreStatus, webVariantLinks, webOrders, refreshWebsite, setProductOnWebsite, currentBranch } = useStore();
+  const { products, webStoreStatus, webVariantLinks, webOrders, refreshWebsite, setProductOnWebsite, currentBranch, clearWebNewOrders } = useStore();
   const [tab, setTab] = useState<Tab>('ORDERS');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +34,7 @@ const Website: React.FC = () => {
     }
   };
 
-  useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); clearWebNewOrders(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Preview of how POS products group into website products (same rule as the database).
   const groups = useMemo(() => {
@@ -121,35 +108,7 @@ const Website: React.FC = () => {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'ORDERS' && (
-          webOrders.length === 0 ? (
-            <p className="p-6 text-center text-sm text-slate-500">{loading ? 'Loading…' : 'No website orders yet.'}</p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase text-slate-400">
-                <tr>
-                  <th className="py-2">Order</th><th>Customer</th><th className="hidden md:table-cell">Source</th>
-                  <th>Payment</th><th className="text-right">Total</th><th className="text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {webOrders.map(o => (
-                  <tr key={o.id} className="border-t border-slate-100">
-                    <td className="py-2">
-                      <p className="font-semibold text-slate-800">{o.orderNumber}</p>
-                      <p className="text-xs text-slate-400">{new Date(o.placedAt).toLocaleString()} · {o.fulfilment === 'PICKUP' ? 'Pick-up' : 'Delivery'}</p>
-                    </td>
-                    <td><p>{o.customerName || '—'}</p><p className="text-xs text-slate-400">{o.phone}</p></td>
-                    <td className="hidden md:table-cell text-xs text-slate-500">{o.source || 'direct'}{o.campaign ? ` · ${o.campaign}` : ''}</td>
-                    <td className="text-xs">{o.paymentMethod}<br /><span className="text-slate-400">{o.paymentStatus}</span></td>
-                    <td className="text-right font-medium">{fmtCurrency(o.totalAmount)}</td>
-                    <td className="text-right">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[o.status] ?? 'bg-slate-100'}`}>{o.status.replace('_', ' ')}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )
+          <OrdersTab orders={webOrders} loading={loading} onChanged={refreshWebsite} onError={setError} />
         )}
 
         {tab === 'PRODUCTS' && (
@@ -216,11 +175,7 @@ const Website: React.FC = () => {
           </div>
         )}
 
-        {tab === 'SETTINGS' && (
-          <div className="max-w-xl text-sm text-slate-600">
-            <p>Website settings (fulfilment branch, pick-up, low-stock threshold, size chart, checkout additions, shipping rates, coupons) arrive with the store build.</p>
-          </div>
-        )}
+        {tab === 'SETTINGS' && <SettingsTab onError={setError} />}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@
    - App shell: cache-first, so the app opens instantly and offline.
    - Other same-origin GETs: stale-while-revalidate. Supabase (another origin) is never cached here.
    The synced data lives in IndexedDB, not here. Bump VERSION on every release. */
-const VERSION = 'hl-companion-v1';
+const VERSION = 'hl-companion-v2';
 const SHELL = [
   './',
   './index.html',
@@ -10,10 +10,12 @@ const SHELL = [
   './css/tokens.css',
   './css/app.css',
   './css/brand.css',
+  './css/motion.css',
   './js/app.js',
   './js/core.js',
   './js/data.js',
   './js/ui.js',
+  './js/motion.js',
   './js/install.js',
   './js/auth.js',
   './js/calendar.js',

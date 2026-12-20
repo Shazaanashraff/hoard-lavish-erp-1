@@ -2,8 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getProductBySlug, getProducts, getSettings } from '@/lib/catalog';
-import { stockLabel } from '@/lib/catalog-core';
-import { formatLKR } from '@/lib/money';
+import { ProductExperience } from './product-experience';
 
 export async function generateStaticParams() {
   const products = await getProducts();
@@ -20,32 +19,27 @@ export async function generateMetadata({ params }: PageProps<'/products/[slug]'>
 async function ProductDetail({ slug }: { slug: string }) {
   const [product, settings] = await Promise.all([getProductBySlug(slug), getSettings()]);
   if (!product) notFound();
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://hoardlavish.com';
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.title,
+    description: product.description || undefined,
+    image: product.media.filter(m => m.kind === 'IMAGE').map(m => m.url),
+    offers: {
+      '@type': 'AggregateOffer',
+      priceCurrency: 'LKR',
+      lowPrice: product.minPrice,
+      highPrice: product.maxPrice,
+      availability: product.totalStock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      url: `${site}/products/${product.slug}`,
+    },
+  };
   return (
-    <div className="grid gap-8 md:grid-cols-2">
-      <div className="aspect-[3/4] bg-neutral-100" aria-label="Product media (video + 4 images, design pending)" />
-      <div>
-        <h1 className="text-2xl font-semibold">{product.title}</h1>
-        <p className="mt-2 text-lg">
-          {product.minPrice === product.maxPrice ? formatLKR(product.minPrice) : `${formatLKR(product.minPrice)} – ${formatLKR(product.maxPrice)}`}
-        </p>
-        {product.description && <p className="mt-4 text-neutral-600">{product.description}</p>}
-        <table className="mt-6 w-full text-sm">
-          <thead>
-            <tr className="text-left text-neutral-500"><th className="py-1">Colour</th><th>Size</th><th>Price</th><th>Stock</th></tr>
-          </thead>
-          <tbody>
-            {product.variants.map(v => (
-              <tr key={v.productId} className="border-t border-neutral-100">
-                <td className="py-1">{v.color || '—'}</td>
-                <td>{v.size || '—'}</td>
-                <td>{formatLKR(v.price)}</td>
-                <td>{stockLabel(v.stock, settings.lowStockThreshold) ?? 'In stock'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+      <ProductExperience product={product} lowStockThreshold={settings.lowStockThreshold} />
+    </>
   );
 }
 

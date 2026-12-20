@@ -3127,6 +3127,50 @@ SET LOCAL search_path = sandbox, extensions;
 -- ============================================================
 -- 0. POS-side additions
 -- ============================================================
+-- Read-only owner-view logins (026) must not change anything here either. Same column and
+-- function as 024/026, repeated so the three files can run in any order.
+ALTER TABLE device_auth.shop_devices
+  ADD COLUMN IF NOT EXISTS read_only BOOLEAN NOT NULL DEFAULT false;
+CREATE OR REPLACE FUNCTION device_auth.is_read_only_device()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM device_auth.shop_devices d
+    WHERE d.user_id = auth.uid() AND d.revoked_at IS NULL AND d.read_only
+  );
+$$;
+REVOKE ALL ON FUNCTION device_auth.is_read_only_device() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION device_auth.is_read_only_device() TO anon, authenticated, service_role;
+
+-- Guard for the SECURITY DEFINER functions below that shop devices call over the API: refuse a login that
+-- isn't a registered shop device and a read-only owner view. Server-side callers (service_role, cron) carry no
+-- user, so they pass. Until migration 024 turns on the API-wide check, this is what protects these writes.
+CREATE OR REPLACE FUNCTION device_auth.assert_shop_writer()
+RETURNS VOID
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT device_auth.is_shop_device() THEN
+    RAISE EXCEPTION 'This login is not a registered shop device.' USING ERRCODE = '42501';
+  END IF;
+  IF device_auth.is_read_only_device() THEN
+    RAISE EXCEPTION 'This login can only view the shop.' USING ERRCODE = '42501';
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION device_auth.assert_shop_writer() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION device_auth.assert_shop_writer() TO anon, authenticated, service_role;
+
 ALTER TYPE payment_method ADD VALUE IF NOT EXISTS 'COD';
 ALTER TYPE payment_method ADD VALUE IF NOT EXISTS 'Koko';
 ALTER TYPE payment_method ADD VALUE IF NOT EXISTS 'Gift Card';
@@ -3163,6 +3207,9 @@ CREATE TABLE IF NOT EXISTS web_settings (
   size_helper JSONB NOT NULL DEFAULT '{}'::jsonb,       -- height/weight → size rules for "find my size"
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE web_settings ADD COLUMN IF NOT EXISTS site_url TEXT NOT NULL DEFAULT '';             -- https://hoardlavish.com, for the POS to refresh the store cache
+ALTER TABLE web_settings ADD COLUMN IF NOT EXISTS revalidate_secret TEXT NOT NULL DEFAULT '';    -- same value as the store's REVALIDATE_SECRET
+ALTER TABLE web_settings ADD COLUMN IF NOT EXISTS bank_instructions TEXT NOT NULL DEFAULT '';    -- shown after a bank-transfer order
 INSERT INTO web_settings (id, fulfilment_branch_id, pickup_branch_id)
 SELECT 1, b.id, b.id FROM branches b WHERE b.name ILIKE 'Ethul Kotte%' LIMIT 1
 ON CONFLICT (id) DO NOTHING;
@@ -3701,6 +3748,7 @@ DECLARE
   v_slug TEXT;
   v_n INT := 1;
 BEGIN
+  PERFORM device_auth.assert_shop_writer();
   SELECT name, size INTO v_name, v_size FROM products WHERE id = p_product_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Product % not found', p_product_id;
@@ -3759,7 +3807,9 @@ DECLARE
   r RECORD;
   v_order web_orders%ROWTYPE;
   v_branch_name TEXT;
+  v_released INT := 0;
 BEGIN
+  PERFORM device_auth.assert_shop_writer();
   SELECT * INTO v_order FROM web_orders WHERE id = p_order_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Order % not found', p_order_id;
@@ -3779,7 +3829,25 @@ BEGIN
     VALUES (r.product_id, r.product_name, r.branch_id, COALESCE(v_branch_name, ''), 'IN', r.quantity,
             'Web order ' || v_order.order_number || ' released', now());
     UPDATE web_stock_reservations SET status = 'RELEASED', closed_at = now() WHERE id = r.id;
+    v_released := v_released + 1;
   END LOOP;
+
+  -- Only the call that actually put stock back also returns the gift card amount and the
+  -- coupon use, so calling this twice can't refund twice.
+  IF v_released > 0 THEN
+    IF v_order.gift_card_id IS NOT NULL AND v_order.gift_card_amount > 0 THEN
+      UPDATE gift_cards
+      SET balance = balance + v_order.gift_card_amount,
+          status = CASE WHEN status = 'USED' THEN 'ACTIVE' ELSE status END
+      WHERE id = v_order.gift_card_id;
+      INSERT INTO gift_card_transactions (gift_card_id, amount, channel, web_order_id, note)
+      VALUES (v_order.gift_card_id, v_order.gift_card_amount, 'WEB', p_order_id,
+              'Order ' || v_order.order_number || ' released');
+    END IF;
+    IF v_order.coupon_id IS NOT NULL THEN
+      UPDATE web_coupons SET uses = GREATEST(0, uses - 1), updated_at = now() WHERE id = v_order.coupon_id;
+    END IF;
+  END IF;
 
   IF p_new_status IS NOT NULL AND p_new_status <> v_order.status THEN
     UPDATE web_orders
@@ -3845,6 +3913,10 @@ DECLARE
   v_have INT;
   v_product products%ROWTYPE;
   v_total_cost NUMERIC(12,2) := 0;
+  v_coupon_id UUID := NULLIF(p_order->>'coupon_id', '')::UUID;
+  v_gift_id UUID := NULLIF(p_order->>'gift_card_id', '')::UUID;
+  v_gift_amt NUMERIC(12,2) := COALESCE((p_order->>'gift_card_amount')::NUMERIC, 0);
+  v_gc gift_cards%ROWTYPE;
 BEGIN
   PERFORM fn_web_release_expired();
 
@@ -3942,6 +4014,32 @@ BEGIN
 
   UPDATE web_orders SET total_cost = v_total_cost WHERE id = v_order_id;
 
+  -- A coupon use is counted here, under the row lock, so max_uses can't be beaten by two orders at once.
+  IF v_coupon_id IS NOT NULL THEN
+    UPDATE web_coupons SET uses = uses + 1, updated_at = now()
+    WHERE id = v_coupon_id AND is_active AND (max_uses IS NULL OR uses < max_uses);
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'COUPON_UNAVAILABLE';
+    END IF;
+  END IF;
+
+  -- Gift card: take the amount off the card in the same transaction as the stock.
+  IF v_gift_id IS NOT NULL AND v_gift_amt > 0 THEN
+    SELECT * INTO v_gc FROM gift_cards WHERE id = v_gift_id FOR UPDATE;
+    IF NOT FOUND OR v_gc.status <> 'ACTIVE' OR (v_gc.expires_at IS NOT NULL AND v_gc.expires_at < now()) THEN
+      RAISE EXCEPTION 'GIFT_CARD_INVALID';
+    END IF;
+    IF v_gc.balance < v_gift_amt THEN
+      RAISE EXCEPTION 'GIFT_CARD_BALANCE:%', v_gc.balance;
+    END IF;
+    UPDATE gift_cards
+    SET balance = balance - v_gift_amt,
+        status = CASE WHEN balance - v_gift_amt = 0 THEN 'USED' ELSE status END
+    WHERE id = v_gift_id;
+    INSERT INTO gift_card_transactions (gift_card_id, amount, channel, web_order_id, note)
+    VALUES (v_gift_id, -v_gift_amt, 'WEB', v_order_id, 'Order ' || v_order_number);
+  END IF;
+
   INSERT INTO web_order_events (order_id, type, to_status, actor, note)
   VALUES (v_order_id, 'STATUS', v_status, 'customer', 'Order placed on the website');
 
@@ -3966,6 +4064,7 @@ DECLARE
   v_pm payment_method;
   v_discount NUMERIC(12,2);
 BEGIN
+  PERFORM device_auth.assert_shop_writer();
   SELECT * INTO v_order FROM web_orders WHERE id = p_order_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Order % not found', p_order_id;
@@ -4118,6 +4217,144 @@ BEGIN
 END;
 $$;
 
+-- The shop's customer record for a phone number (matched on the last 9 digits, so
+-- 0771234567, +94771234567 and 94771234567 are one person). Creates it when new.
+CREATE OR REPLACE FUNCTION fn_web_upsert_customer(p_phone TEXT, p_name TEXT, p_email TEXT DEFAULT '')
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = sandbox, extensions, public, pg_temp
+AS $$
+DECLARE
+  v_digits TEXT := regexp_replace(COALESCE(p_phone, ''), '\D', '', 'g');
+  v_tail TEXT := right(v_digits, 9);
+  v_id UUID;
+BEGIN
+  IF length(v_tail) < 9 THEN
+    RAISE EXCEPTION 'A valid phone number is needed';
+  END IF;
+  SELECT id INTO v_id FROM customers
+  WHERE right(regexp_replace(COALESCE(phone, ''), '\D', '', 'g'), 9) = v_tail
+  ORDER BY created_at LIMIT 1;
+  IF v_id IS NULL THEN
+    INSERT INTO customers (name, phone, email)
+    VALUES (COALESCE(NULLIF(trim(p_name), ''), 'Website customer'), '0' || v_tail, COALESCE(p_email, ''))
+    RETURNING id INTO v_id;
+  ELSIF NULLIF(trim(COALESCE(p_email, '')), '') IS NOT NULL THEN
+    UPDATE customers SET email = p_email WHERE id = v_id AND COALESCE(email, '') = '';
+  END IF;
+  RETURN v_id;
+END;
+$$;
+
+-- Payment arrived (bank transfer checked by staff, or the PayHere/Koko/MintPay notification).
+-- An order waiting for online payment becomes PLACED and stops expiring.
+CREATE OR REPLACE FUNCTION fn_web_mark_paid(p_order_id UUID, p_ref TEXT DEFAULT NULL, p_actor TEXT DEFAULT 'system')
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = sandbox, extensions, public, pg_temp
+AS $$
+DECLARE
+  v_order web_orders%ROWTYPE;
+BEGIN
+  PERFORM device_auth.assert_shop_writer();
+  SELECT * INTO v_order FROM web_orders WHERE id = p_order_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Order % not found', p_order_id;
+  END IF;
+  IF v_order.payment_status = 'PAID' THEN
+    RETURN;
+  END IF;
+  IF v_order.status = 'CANCELLED' THEN
+    RAISE EXCEPTION 'Order % was cancelled and its stock released', v_order.order_number;
+  END IF;
+  UPDATE web_orders
+  SET payment_status = 'PAID', paid_at = now(), payment_ref = COALESCE(p_ref, payment_ref),
+      reserved_until = NULL, updated_at = now(),
+      status = CASE WHEN status = 'PENDING_PAYMENT' THEN 'PLACED' ELSE status END
+  WHERE id = p_order_id;
+  INSERT INTO web_order_events (order_id, type, from_status, to_status, actor, note)
+  VALUES (p_order_id, 'PAYMENT', v_order.status,
+          CASE WHEN v_order.status = 'PENDING_PAYMENT' THEN 'PLACED' ELSE v_order.status END,
+          p_actor, 'Payment received' || COALESCE(' (' || NULLIF(p_ref, '') || ')', ''));
+END;
+$$;
+
+-- Move an order along its lifecycle from the POS (or the store for cancellations).
+-- Rules: delivery goes READY → DISPATCHED → DELIVERED, pick-up goes READY → COLLECTED. A prepaid
+-- order becomes a POS sale when it is dispatched or collected; a COD order when it is delivered
+-- or collected (and its cash is marked collected). Cancelling or a failed delivery puts the stock
+-- back. Anything else is refused.
+CREATE OR REPLACE FUNCTION fn_web_set_order_status(
+  p_order_id UUID, p_status TEXT, p_actor TEXT DEFAULT 'staff', p_note TEXT DEFAULT '',
+  p_courier TEXT DEFAULT NULL, p_tracking TEXT DEFAULT NULL)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = sandbox, extensions, public, pg_temp
+AS $$
+DECLARE
+  v_order web_orders%ROWTYPE;
+  v_ok BOOLEAN;
+  v_sale UUID;
+  v_complete BOOLEAN := false;
+BEGIN
+  PERFORM device_auth.assert_shop_writer();
+  SELECT * INTO v_order FROM web_orders WHERE id = p_order_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Order % not found', p_order_id;
+  END IF;
+
+  v_ok := CASE v_order.status
+    WHEN 'PENDING_PAYMENT' THEN p_status IN ('CANCELLED')
+    WHEN 'PLACED'          THEN p_status IN ('CONFIRMED', 'CANCELLED')
+    WHEN 'CONFIRMED'       THEN p_status IN ('PACKING', 'CANCELLED')
+    WHEN 'PACKING'         THEN p_status IN ('READY', 'CANCELLED')
+    WHEN 'READY'           THEN (v_order.fulfilment = 'DELIVERY' AND p_status = 'DISPATCHED')
+                             OR (v_order.fulfilment = 'PICKUP' AND p_status = 'COLLECTED')
+                             OR p_status = 'CANCELLED'
+    WHEN 'DISPATCHED'      THEN p_status IN ('DELIVERED', 'FAILED_DELIVERY')
+    ELSE false
+  END;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BAD_TRANSITION:%:%', v_order.status, p_status;
+  END IF;
+
+  IF p_status IN ('CANCELLED', 'FAILED_DELIVERY') THEN
+    PERFORM fn_web_release_order(p_order_id, p_status, p_actor, p_note);
+    RETURN jsonb_build_object('status', p_status);
+  END IF;
+
+  -- Nothing leaves the shop before it is paid for or is cash on delivery.
+  IF p_status IN ('DISPATCHED', 'COLLECTED') AND v_order.payment_status NOT IN ('PAID', 'COD_PENDING') THEN
+    RAISE EXCEPTION 'NOT_PAID:%', v_order.order_number;
+  END IF;
+
+  v_complete := (p_status = 'DISPATCHED' AND v_order.payment_status = 'PAID')
+             OR (p_status = 'COLLECTED')
+             OR (p_status = 'DELIVERED');
+
+  UPDATE web_orders
+  SET status = p_status,
+      courier = COALESCE(NULLIF(p_courier, ''), courier),
+      tracking_number = COALESCE(NULLIF(p_tracking, ''), tracking_number),
+      dispatched_at = CASE WHEN p_status = 'DISPATCHED' THEN now() ELSE dispatched_at END,
+      payment_status = CASE WHEN v_complete AND payment_status = 'COD_PENDING' THEN 'COD_COLLECTED' ELSE payment_status END,
+      paid_at = CASE WHEN v_complete AND payment_status = 'COD_PENDING' THEN now() ELSE paid_at END,
+      updated_at = now()
+  WHERE id = p_order_id;
+  INSERT INTO web_order_events (order_id, type, from_status, to_status, actor, note, data)
+  VALUES (p_order_id, 'STATUS', v_order.status, p_status, p_actor, COALESCE(p_note, ''),
+          jsonb_build_object('courier', p_courier, 'tracking', p_tracking));
+
+  IF v_complete THEN
+    v_sale := fn_web_complete_order(p_order_id, p_actor);
+  END IF;
+  RETURN jsonb_build_object('status', p_status, 'sale_id', v_sale);
+END;
+$$;
+
 -- Reserved-for-web quantity per product and branch, for the POS Inventory and till.
 CREATE OR REPLACE VIEW v_web_reserved_stock
 WITH (security_invoker = true) AS
@@ -4179,6 +4416,12 @@ GRANT EXECUTE ON FUNCTION fn_web_set_product_published(UUID, BOOLEAN) TO authent
 GRANT EXECUTE ON FUNCTION fn_web_move_variant(UUID, UUID) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION fn_web_release_order(UUID, TEXT, TEXT, TEXT) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION fn_web_complete_order(UUID, TEXT) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION fn_web_upsert_customer(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION fn_web_upsert_customer(TEXT, TEXT, TEXT) TO service_role;
+REVOKE ALL ON FUNCTION fn_web_mark_paid(UUID, TEXT, TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION fn_web_set_order_status(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION fn_web_mark_paid(UUID, TEXT, TEXT) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION fn_web_set_order_status(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION fn_web_group_key(TEXT, TEXT) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION fn_web_slugify(TEXT) TO authenticated, service_role;
 
@@ -4191,6 +4434,56 @@ BEGIN
        WHERE pubname = 'supabase_realtime' AND schemaname = current_schema() AND tablename = 'web_orders'
      ) THEN
     EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE %I.web_orders', current_schema());
+  END IF;
+END $$;
+
+-- Owner-view (read-only) logins can't change anything on these tables, same rule as 026's
+-- restrictive policies (026 only covers tables that existed when it ran).
+DO $$
+DECLARE
+  t TEXT;
+  s TEXT := current_schema();
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'web_settings', 'web_product_groups', 'web_product_variants', 'web_media', 'web_collections',
+    'web_collection_items', 'web_content_blocks', 'web_otp_codes', 'web_customer_sessions',
+    'web_customer_addresses', 'web_back_in_stock', 'web_newsletter', 'web_affiliates', 'web_coupons',
+    'web_checkout_additions', 'web_shipping_rates', 'gift_cards', 'gift_card_transactions',
+    'web_orders', 'web_order_items', 'web_order_events', 'web_stock_reservations', 'web_reviews',
+    'analytics_daily_product', 'analytics_daily_source', 'analytics_daily_page', 'analytics_daily_search',
+    'analytics_live_sessions', 'analytics_meta_daily', 'analytics_social_posts',
+    'analytics_search_console_daily', 'analytics_tracked_links'
+  ] LOOP
+    EXECUTE format('DROP POLICY IF EXISTS hl_viewer_no_insert ON %I.%I', s, t);
+    EXECUTE format('DROP POLICY IF EXISTS hl_viewer_no_update ON %I.%I', s, t);
+    EXECUTE format('DROP POLICY IF EXISTS hl_viewer_no_delete ON %I.%I', s, t);
+    EXECUTE format('CREATE POLICY hl_viewer_no_insert ON %I.%I AS RESTRICTIVE FOR INSERT TO authenticated
+                    WITH CHECK (NOT (SELECT device_auth.is_read_only_device()))', s, t);
+    EXECUTE format('CREATE POLICY hl_viewer_no_update ON %I.%I AS RESTRICTIVE FOR UPDATE TO authenticated
+                    USING (NOT (SELECT device_auth.is_read_only_device()))
+                    WITH CHECK (NOT (SELECT device_auth.is_read_only_device()))', s, t);
+    EXECUTE format('CREATE POLICY hl_viewer_no_delete ON %I.%I AS RESTRICTIVE FOR DELETE TO authenticated
+                    USING (NOT (SELECT device_auth.is_read_only_device()))', s, t);
+  END LOOP;
+END $$;
+
+-- Free expired payment holds every 5 minutes (live only; the sandbox never schedules anything).
+-- Needs the pg_cron extension (Supabase: Database → Extensions). Without it the hold is still
+-- released whenever the next order is placed (fn_web_place_order calls fn_web_release_expired).
+DO $$
+BEGIN
+  IF current_schema() <> 'sandbox' THEN
+    BEGIN
+      CREATE EXTENSION IF NOT EXISTS pg_cron;
+      PERFORM cron.unschedule(jobid) FROM cron.job WHERE jobname = 'hl_web_release_expired';
+      PERFORM cron.schedule(
+        'hl_web_release_expired',
+        '*/5 * * * *',
+        format('SELECT %I.fn_web_release_expired()', current_schema())
+      );
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE 'pg_cron not scheduled (%): enable the extension and re-run this block', SQLERRM;
+    END;
   END IF;
 END $$;
 

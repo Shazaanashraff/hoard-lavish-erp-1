@@ -20,7 +20,7 @@ const OfflineQueue: React.FC = () => {
   const handleSyncAll = async () => {
     setIsSyncing(true);
     try {
-      await syncOfflineQueue();
+      await syncOfflineQueue(true);
     } finally {
       setIsSyncing(false);
     }

@@ -270,6 +270,8 @@ The full POS stays the Electron desktop app. See `companion/README.md`.
 | ~~**6. Large views**~~ ✅ | Dashboard (7 modals, 7 tables), Inventory (5 modals, 5 tables, 4 grids) | Full read + stock management |
 | ~~**7. POS**~~ ✅ | 3-pane → staged flow, exchange panel → full screen, camera scanner (2.6), 44px targets | Mobile selling |
 
+**Owner companion (read-only phone app, `companion/`):** built and live at https://hoard-lavish-erp.vercel.app, with a small motion layer (`css/motion.css`, `js/motion.js`; reduced-motion safe). See `companion/README.md`.
+
 Phases 4–6 are almost entirely Tailwind prefixes and table fallbacks with no atomicity risk.
 POS is last: it's the only view needing genuine restructuring, the only one with a second
 POS nested inside a modal, and the only one where a bug costs money. Do the shared

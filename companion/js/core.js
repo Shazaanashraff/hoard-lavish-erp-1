@@ -3,6 +3,7 @@
 
 import { TODAY } from './data.js';
 import { esc, icon } from './ui.js';
+import { indexChildren } from './motion.js';
 
 /* ───────── device UI prefs (localStorage is allowed for these) ───────── */
 const PREF_KEY = 'hl-companion-prefs';
@@ -137,6 +138,7 @@ export function openSheet({ title, html, onClose }) {
   $('#sheet-title').textContent = title;
   $('#sheet-body').innerHTML = html;
   $('#sheet-body').scrollTop = 0;
+  indexChildren($('#sheet-body'));
   sheetOnClose = onClose || null;
   opener = document.activeElement;
   sheet.style.transform = '';

@@ -1,6 +1,7 @@
 import { icon, skeletons, esc, time } from './ui.js';
 import { prefs, savePrefs, state, $, $$, initSheet, openSheet, hideSheet, toast } from './core.js';
 import { install, installOffer, isStandalone } from './install.js';
+import { afterMount, setDirection, initMotion } from './motion.js';
 import { isSignedIn, signIn, signOut, userEmail, AuthError } from './auth.js';
 import {
   fetchRaw,
@@ -72,6 +73,7 @@ function mount(page, { still = false } = {}) {
   view.innerHTML = mod.render();
   if (still) $('.page', view)?.classList.add('still');
   cur.cleanup = mod.mount?.(view, ctx) || null;
+  afterMount(view, page, { still });
 }
 
 function parse() {
@@ -83,6 +85,7 @@ function route() {
   const { page, param } = parse();
   const prev = { ...cur };
   if (page !== cur.page) {
+    setDirection(cur.page, page);
     mount(page);
     window.scrollTo(0, 0);
     document.title = `${page[0].toUpperCase() + page.slice(1)} · Hoard Lavish`;
@@ -301,6 +304,7 @@ document.addEventListener('click', async (e) => {
 
 /* ───────── boot ───────── */
 initSheet();
+initMotion({ refresh: () => refresh({ manual: true }) });
 syncOffline();
 if (isSignedIn()) {
   lockEl.hidden = true;

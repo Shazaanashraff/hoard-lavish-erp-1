@@ -1,0 +1,353 @@
+/* Hoard Lavish companion: motion layer.
+   Small, quick, and only where it tells you something: a press, a page change, a number landing,
+   a figure that just changed. Everything is switched off by prefers-reduced-motion at the bottom.
+   js/motion.js adds the count-up, pull-to-refresh and the "changed" flash. */
+
+:root {
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --enter-x: 0px; /* set by motion.js: which side the next page comes from */
+}
+
+/* ───────── press feedback ───────── */
+.btn,
+a.card,
+.card[role='button'],
+.row,
+.tab,
+.chip,
+.chips button,
+.seg button,
+.branch-btn,
+.icon-btn,
+.avatar,
+.sync-chip,
+.cal-day,
+.date-step button {
+  transition:
+    transform var(--t-snap) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:active,
+a.card:active,
+.card[role='button']:active,
+.branch-btn:active,
+.icon-btn:active,
+.avatar:active,
+.sync-chip:active,
+.chips button:active,
+.chip:active {
+  transform: scale(0.97);
+}
+.row:active {
+  transform: scale(0.992);
+  background-color: var(--surface-sunk);
+}
+.tab:active .pill {
+  transform: scale(0.92);
+}
+.tab .pill {
+  transition: transform var(--t-fast) var(--spring);
+}
+.seg button:active {
+  transform: scale(0.96);
+}
+
+/* ───────── page change ───────── */
+.page {
+  animation: page-in 300ms var(--ease-out) both;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--enter-x));
+  }
+}
+/* children rise in one after another (first 9; the rest arrive with the page) */
+.page > *:not(.page-head) {
+  animation: rise 380ms var(--ease-out) both;
+  animation-delay: 40ms;
+}
+.page > *:nth-child(2) { animation-delay: 60ms; }
+.page > *:nth-child(3) { animation-delay: 100ms; }
+.page > *:nth-child(4) { animation-delay: 140ms; }
+.page > *:nth-child(5) { animation-delay: 180ms; }
+.page > *:nth-child(6) { animation-delay: 220ms; }
+.page > *:nth-child(7) { animation-delay: 250ms; }
+.page > *:nth-child(8) { animation-delay: 280ms; }
+.page > *:nth-child(n + 9) { animation-delay: 300ms; }
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+/* cards inside a grid, KPI tiles and list rows get a lighter stagger */
+.kpis > .kpi,
+.two > .card {
+  animation: rise 420ms var(--ease-out) both;
+  animation-delay: calc(120ms + var(--i, 0) * 55ms);
+}
+.list > .row {
+  animation: rise-soft 320ms var(--ease-out) both;
+  animation-delay: calc(140ms + min(var(--i, 0), 9) * 28ms);
+}
+@keyframes rise-soft {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* A re-render with new data (every refresh) must not replay any of it. */
+.page.still,
+.page.still > *,
+.page.still .kpis > .kpi,
+.page.still .two > .card,
+.page.still .list > .row,
+.page.still .hbar-track i,
+.page.still .stack i,
+.page.still .bar i {
+  animation: none !important;
+}
+
+/* ───────── bars grow from their base ───────── */
+.bar i {
+  transform-origin: bottom center;
+  animation: bar-grow 560ms var(--ease-out) both !important;
+  animation-delay: calc(160ms + var(--k, 0) * 14ms) !important;
+}
+@keyframes bar-grow {
+  from {
+    opacity: 0;
+    transform: scaleY(0.04);
+  }
+}
+.hbar-track i,
+.stack i {
+  transform-origin: left center;
+  animation: bar-run 640ms var(--ease-out) both;
+  animation-delay: calc(220ms + var(--i, 0) * 60ms);
+}
+@keyframes bar-run {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ───────── nav ───────── */
+.tab[aria-current='page'] .pill .ico {
+  animation: tab-pop 380ms var(--spring) both;
+}
+@keyframes tab-pop {
+  0% {
+    transform: scale(0.8) translateY(2px);
+  }
+  100% {
+    transform: none;
+  }
+}
+.tab .pill::before {
+  transition:
+    opacity var(--t-fast) var(--ease),
+    transform 320ms var(--spring);
+}
+.seg-thumb {
+  transition: transform 300ms var(--spring) !important;
+}
+.rail a {
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    transform var(--t-snap) var(--ease);
+}
+.rail a:active {
+  transform: scale(0.97);
+}
+
+/* ───────── sheet, scrim, toast ───────── */
+.sheet.open {
+  transition:
+    transform 340ms var(--ease-out),
+    visibility 0s !important;
+}
+.sheet {
+  transition:
+    transform 180ms var(--ease),
+    visibility 0s linear 180ms !important;
+}
+.sheet.open .sheet-body > * {
+  animation: rise-soft 320ms var(--ease-out) both;
+  animation-delay: calc(120ms + var(--i, 0) * 30ms);
+}
+.scrim {
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
+  transition:
+    opacity var(--t-base) var(--ease),
+    backdrop-filter var(--t-slow) var(--ease),
+    -webkit-backdrop-filter var(--t-slow) var(--ease) !important;
+}
+.scrim.open {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.toast {
+  transform: translate(-50%, 18px) scale(0.96);
+  transition:
+    opacity var(--t-fast) var(--ease),
+    transform 320ms var(--spring) !important;
+}
+.toast.show {
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ───────── numbers ───────── */
+.hero-total,
+.kpi-value,
+.leg-amt,
+.row-amt,
+.dl dd {
+  font-variant-numeric: tabular-nums;
+}
+/* a figure whose value just changed on a refresh */
+.changed {
+  animation: changed 1400ms var(--ease) both !important;
+}
+@keyframes changed {
+  0% {
+    background-color: color-mix(in srgb, var(--gold-soft) 55%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--gold-soft) 55%, transparent);
+    border-radius: 8px;
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+    border-radius: 8px;
+  }
+}
+.hero .changed {
+  animation-name: changed-on-dark !important;
+}
+@keyframes changed-on-dark {
+  0% {
+    background-color: color-mix(in srgb, var(--gold-soft) 35%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--gold-soft) 35%, transparent);
+    border-radius: 8px;
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+    border-radius: 8px;
+  }
+}
+
+/* ───────── sync chip: the dot breathes while a read is running ───────── */
+.sync-chip.syncing .dot {
+  animation: sync-breathe 900ms ease-in-out infinite;
+}
+@keyframes sync-breathe {
+  50% {
+    transform: scale(1.5);
+    opacity: 0.55;
+  }
+}
+
+/* ───────── pull to refresh ───────── */
+.ptr {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--safe-t) + 56px);
+  z-index: 25;
+  width: 40px;
+  height: 40px;
+  margin-left: -20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+  opacity: 0;
+  transform: translateY(calc(var(--pull, 0px) - 52px)) scale(var(--ptr-scale, 0.6));
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.ptr .ico {
+  width: 20px;
+  height: 20px;
+  transform: rotate(calc(var(--pull, 0px) * 3.2deg));
+}
+.ptr.ready {
+  color: var(--gold);
+  border-color: var(--gold-soft);
+}
+.ptr.loading {
+  opacity: 1;
+  transform: translateY(8px) scale(1);
+  transition:
+    transform 260ms var(--spring),
+    opacity var(--t-fast);
+}
+.ptr.loading .ico {
+  animation: ptr-spin 800ms linear infinite;
+}
+.ptr.release {
+  transition:
+    transform 260ms var(--ease-out),
+    opacity 200ms var(--ease);
+}
+@keyframes ptr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ───────── sign-in ───────── */
+.lock-card {
+  animation: rise 520ms var(--ease-out) both;
+}
+.lock-card .login-fields > * {
+  animation: rise-soft 420ms var(--ease-out) both;
+}
+.lock-card .login-fields > *:nth-child(1) { animation-delay: 140ms; }
+.lock-card .login-fields > *:nth-child(2) { animation-delay: 200ms; }
+.input input {
+  transition:
+    border-color var(--t-fast) var(--ease),
+    box-shadow var(--t-base) var(--ease);
+}
+
+/* ───────── reduced motion: nothing moves, everything still works ───────── */
+@media (prefers-reduced-motion: reduce) {
+  .page,
+  .page > *,
+  .kpis > .kpi,
+  .two > .card,
+  .list > .row,
+  .bar i,
+  .hbar-track i,
+  .stack i,
+  .sheet.open .sheet-body > *,
+  .lock-card,
+  .lock-card .login-fields > *,
+  .tab[aria-current='page'] .pill .ico,
+  .sync-chip.syncing .dot,
+  .changed {
+    animation: none !important;
+  }
+  .btn:active,
+  a.card:active,
+  .row:active,
+  .tab:active .pill,
+  .seg button:active {
+    transform: none;
+  }
+  .ptr {
+    display: none;
+  }
+}

@@ -32,7 +32,7 @@ const Inventory: React.FC = () => {
     products, categories, brands, currentBranch, branches,
     addProduct, updateProduct, deleteProduct, getProductSalesUsage, adjustStock, transferStock, deleteTransfer, refreshTransfers,
     addCategory, removeCategory, updateCategory, addBrand, removeBrand, updateBrand,
-    currentUser, stockTransfers, settings, isLoading
+    currentUser, stockTransfers, settings, isLoading, webReservedFor
   } = useStore();
   const isCashier = currentUser?.role === 'CASHIER';
 
@@ -781,6 +781,9 @@ ${isElectron ? '' : '<script>window.onload=function(){window.print();}<\/script>
                           {branchStock}
                         </span>
                         <span className="text-[10px] text-slate-400 mt-1">Total: {p.stock}</span>
+                        {webReservedFor(p.id) > 0 && (
+                          <span className="text-[10px] font-medium text-amber-600" title="Already sold on the website and held for packing. The number above has these taken off.">{webReservedFor(p.id)} held for web</span>
+                        )}
                       </div>
                     </div>
 
@@ -885,6 +888,9 @@ ${isElectron ? '' : '<script>window.onload=function(){window.print();}<\/script>
                             {branchStock}
                           </div>
                           <span className="text-[10px] text-slate-400 mt-1">Total: {p.stock}</span>
+                          {webReservedFor(p.id) > 0 && (
+                            <span className="text-[10px] font-medium text-amber-600" title="Already sold on the website and held for packing. The number above has these taken off.">{webReservedFor(p.id)} held for web</span>
+                          )}
                         </div>
                       </td>
                       {/* 1. Always-visible action buttons */}

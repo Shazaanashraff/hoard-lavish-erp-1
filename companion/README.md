@@ -20,6 +20,13 @@ are Hoard Lavish's (`css/tokens.css`, `css/brand.css`).
 The figures follow the POS dashboard (`docs/map/dashboard.md`): net sales = sale totals + exchange
 differences; profit = net sales − cost of goods. Days are the phone's local days (Sri Lanka).
 
+## Motion
+
+`css/motion.css` + `js/motion.js` add the small movements: pages fade and slide in, cards and rows rise in
+one after another, figures count up, bars grow, buttons press down, and the bottom bar slides to the page
+you picked. Nothing blocks reading: when the phone is set to "reduce motion" everything is shown straight
+away, and figures are always the real figures (the count-up ends on the exact value).
+
 ## Read-only
 
 - The app only sends GET requests (`js/auth.js` has no write helper).

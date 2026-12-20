@@ -153,11 +153,24 @@ export async function insertSupplierTransaction(txn: SupplierTransaction): Promi
         notes: txn.notes,
     };
 
+    // INV-10: a replay of the same queued write must not add a second row. A real UUID id makes the
+    // insert "do nothing if this id already exists". Items queued before the fix carry a short random
+    // id that Postgres can't store, so for those we look for the same payment first.
+    const hasUuid = isUuid(txn.id);
+    if (!hasUuid && (await legacySupplierTransactionExists(txn))) return;
+
     const withAccounting = supplierTxAccountingColumnAvailable !== false
         ? { ...basePayload, affects_accounting: txn.affectsAccounting ?? false }
         : basePayload;
 
-    const { error } = await supabase.from('supplier_transactions').insert(withAccounting);
+    const write = (payload: Record<string, unknown>) => {
+        const table = supabase.from('supplier_transactions');
+        return hasUuid
+            ? table.upsert({ id: txn.id, ...payload }, { onConflict: 'id', ignoreDuplicates: true })
+            : table.insert(payload);
+    };
+
+    const { error } = await write(withAccounting);
     if (!error) {
         if (supplierTxAccountingColumnAvailable !== false) supplierTxAccountingColumnAvailable = true;
         return;
@@ -165,12 +178,28 @@ export async function insertSupplierTransaction(txn: SupplierTransaction): Promi
 
     if (supplierTxAccountingColumnAvailable !== false && isMissingSupplierAccountingColumnError(error)) {
         supplierTxAccountingColumnAvailable = false;
-        const { error: retryError } = await supabase.from('supplier_transactions').insert(basePayload);
+        const { error: retryError } = await write(basePayload);
         if (!retryError) return;
         throw retryError;
     }
 
     throw error;
+}
+
+/** Old queue items (pre-fix) have no UUID: treat an identical stored payment as "already saved". */
+async function legacySupplierTransactionExists(txn: SupplierTransaction): Promise<boolean> {
+    const { data, error } = await supabase
+        .from('supplier_transactions')
+        .select('id')
+        .eq('supplier_id', txn.supplierId)
+        .eq('date', txn.date)
+        .eq('amount', txn.amount)
+        .eq('type', txn.type)
+        .eq('reference', txn.reference ?? '')
+        .eq('notes', txn.notes ?? '')
+        .limit(1);
+    if (error) return false;
+    return (data?.length ?? 0) > 0;
 }
 
 export async function updateSupplierTransaction(id: string, updates: Partial<SupplierTransaction>): Promise<void> {

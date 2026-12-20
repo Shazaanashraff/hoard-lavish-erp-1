@@ -104,7 +104,7 @@
 - **Impact:** Supplier balance and the supplier ledger are wrong by about Rs 3.3 billion of phantom
   payments for one supplier; any report summing `supplier_transactions` is unusable. About 74k rows of
   table bloat (egress on every supplier read).
-- **Fix (code, not done yet):** send the client-generated id on insert and upsert on it so a replay
+- **Fix (code, DONE 2026-12-20 on feat/website-and-owner-pwa; see `utils/idempotentSync.ts`, `tests/inv10-supplier-replay.test.ts`; data cleanup below still pending):** send the client-generated id on insert and upsert on it so a replay
   can't duplicate; skip and log stock lines whose product no longer exists instead of throwing; back off
   and cap retries (don't re-trigger sync on `isSyncingOfflineQueue` flipping); use
   `forceQueueOnError` only for connectivity errors. Unit test: replay the same queued item twice →

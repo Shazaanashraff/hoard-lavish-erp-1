@@ -29,6 +29,9 @@ disagree, **the code wins**: fix the doc in the same change.
 | `web/app/actions/*`, `web/lib/session.ts`, `web/lib/otp-core.ts`, `web/lib/sms.ts` | Server actions: quote, place order, SMS code sign-in (text.lk), order lookup, newsletter/back-in-stock/gift-card balance |
 | `web/app/api/payhere/notify/route.ts`, `web/lib/payhere.ts` | PayHere hash + payment notification → `fn_web_mark_paid` |
 | `web/app/{bag,checkout,order,track,account,search,offers,gift-cards,size-guide,wishlist,pages}` | Customer pages |
+| `web/app/globals.css`, `web/components/{header-shell,site-footer,loader,garment,logo,icons}.tsx`, `web/app/page.tsx` | Store look (design board v3): colour tokens, Inter Tight / Inter, pill buttons, Home hero + loader, photo placeholders |
+| `web/lib/home-content.ts` | Home hero text/video: `web_content_blocks` placement `home_hero` (read-only), else defaults / `NEXT_PUBLIC_HERO_VIDEO_URL` |
+| `web/lib/demo-catalog.ts` | Sample catalogue for design previews: used only when `STORE_DEMO=1` and no Supabase keys are set |
 
 ## How it works
 
@@ -107,6 +110,12 @@ disagree, **the code wins**: fix the doc in the same change.
 | `POST /api/revalidate` (store) | Refresh cached pages | Next.js cache tags |
 
 ## Gotchas
+
+- **Look.** Colours are Tailwind tokens in `web/app/globals.css` (`cream`, `paper`, `ink`, `muted`, `line`, `line2`,
+  `surf`, `goldl`, `gold`, `danger`); use them, not raw greys. Buttons: `.btn`, `.btn-line`, `.btn-cream`, `.btn-ghost`.
+  The store stays light-only. The Home loader runs once per browser session (inline gate in `layout.tsx` sets
+  `html[data-loader]`, removed after 6 s at worst). Products without photos show `Garment` (tint + line drawing).
+- **Design previews.** `STORE_DEMO=1` with no `SUPABASE_URL` shows the sample catalogue; placing orders is refused.
 
 - `web/` is its own npm project (own lockfile, own tsconfig). The root `tsconfig.json` excludes it;
   its pure modules are unit-tested from the root suite (`tests/web/*`).

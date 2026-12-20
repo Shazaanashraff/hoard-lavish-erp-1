@@ -25,8 +25,8 @@ async function OrderDetail({ number }: { number: string }) {
   if (!allowed) {
     return (
       <div className="max-w-xl">
-        <h1 className="mb-2 text-2xl font-semibold">Order {n}</h1>
-        <p className="mb-6 text-sm text-neutral-600">To keep your details private, please confirm the phone number on this order.</p>
+        <h1 className="mb-2 text-[34px] leading-[1.02] tracking-[-0.045em] md:text-[56px]">Order {n}</h1>
+        <p className="mb-6 text-sm text-muted">To keep your details private, please confirm the phone number on this order.</p>
         <OrderLookupForm initialNumber={n} />
       </div>
     );
@@ -34,7 +34,7 @@ async function OrderDetail({ number }: { number: string }) {
 
   const o = await loadOrderView(n);
   if (!o) {
-    return <p className="text-neutral-600">We couldn’t find that order. <Link href="/track" className="underline">Try again</Link></p>;
+    return <p className="text-muted">We couldn’t find that order. <Link href="/track" className="underline">Try again</Link></p>;
   }
 
   const { data: settings } = await db().from('web_settings').select('bank_instructions, support_phone, whatsapp_number').eq('id', 1).maybeSingle();
@@ -53,33 +53,33 @@ async function OrderDetail({ number }: { number: string }) {
   return (
     <div className="space-y-8">
       <div>
-        <p className="text-sm text-neutral-500">Order {o.orderNumber} · {new Date(o.placedAt).toLocaleDateString('en-LK', { dateStyle: 'medium' })}</p>
-        <h1 className="mt-1 text-2xl font-semibold">{cancelled ? statusLabel(o.status, o.fulfilment) : o.status === 'PLACED' ? 'Thank you, your order is in' : statusLabel(o.status, o.fulfilment)}</h1>
-        {o.status === 'PLACED' && <p className="mt-1 text-sm text-neutral-600">We’ll confirm it shortly{o.paymentMethod === 'COD' ? ' and you’ll pay when it arrives' : ''}.</p>}
+        <p className="text-sm text-muted">Order {o.orderNumber} · {new Date(o.placedAt).toLocaleDateString('en-LK', { dateStyle: 'medium' })}</p>
+        <h1 className="mt-1 text-[34px] leading-[1.02] tracking-[-0.045em] md:text-[56px]">{cancelled ? statusLabel(o.status, o.fulfilment) : o.status === 'PLACED' ? 'Thank you, your order is in' : statusLabel(o.status, o.fulfilment)}</h1>
+        {o.status === 'PLACED' && <p className="mt-1 text-sm text-muted">We’ll confirm it shortly{o.paymentMethod === 'COD' ? ' and you’ll pay when it arrives' : ''}.</p>}
       </div>
 
       {needsCardPayment && payFields && (
-        <div className="border border-amber-300 bg-amber-50 p-4 text-sm">
+        <div className="border border-goldl bg-goldl/30 p-4 text-sm">
           <p className="mb-3">Your items are held for you until {o.reservedUntil ? new Date(o.reservedUntil).toLocaleTimeString('en-LK', { timeStyle: 'short' }) : 'a short while'}. Complete your payment to confirm the order.</p>
           <PayhereForm action={payhereCheckoutUrl()} fields={payFields} />
         </div>
       )}
       {o.status === 'PENDING_PAYMENT' && o.paymentMethod !== 'PayHere' && (
-        <p className="border border-amber-300 bg-amber-50 p-4 text-sm">We’re waiting for your payment.</p>
+        <p className="border border-goldl bg-goldl/30 p-4 text-sm">We’re waiting for your payment.</p>
       )}
       {o.paymentMethod === 'Online Transfer' && o.paymentStatus !== 'PAID' && !cancelled && (
-        <div className="border border-neutral-300 p-4 text-sm">
+        <div className="border border-line2 p-4 text-sm">
           <p className="font-medium">Bank transfer details</p>
           <p className="mt-2 whitespace-pre-line">{settings?.bank_instructions?.trim() || 'We’ll message you the bank details shortly.'}</p>
-          <p className="mt-2 text-neutral-600">Use <strong>{o.orderNumber}</strong> as the payment reference. We pack your order once the payment arrives.</p>
+          <p className="mt-2 text-muted">Use <strong>{o.orderNumber}</strong> as the payment reference. We pack your order once the payment arrives.</p>
         </div>
       )}
 
       {!cancelled && (
         <ol className="grid grid-cols-3 gap-y-4 text-xs sm:grid-cols-6" aria-label="Order progress">
           {steps.map((s, i) => (
-            <li key={s} className={i <= currentIdx ? 'font-medium text-neutral-900' : 'text-neutral-400'}>
-              <span className={`mb-1 block h-1 ${i <= currentIdx ? 'bg-neutral-900' : 'bg-neutral-200'}`} />{statusLabel(s, o.fulfilment)}
+            <li key={s} className={i <= currentIdx ? 'font-medium text-ink' : 'text-muted/70'}>
+              <span className={`mb-1 block h-1 ${i <= currentIdx ? 'bg-ink' : 'bg-surf'}`} />{statusLabel(s, o.fulfilment)}
             </li>
           ))}
         </ol>
@@ -91,10 +91,10 @@ async function OrderDetail({ number }: { number: string }) {
       <div className="grid gap-8 md:grid-cols-2">
         <div>
           <h2 className="mb-2 font-medium">Items</h2>
-          <ul className="divide-y divide-neutral-200 border-y border-neutral-200 text-sm">
+          <ul className="divide-y divide-line border-y border-line text-sm">
             {o.items.map((i, k) => (
               <li key={k} className="flex justify-between gap-3 py-2">
-                <span>{i.name}<span className="block text-xs text-neutral-500">{[i.color, i.size].filter(Boolean).join(' · ')} × {i.quantity}</span></span>
+                <span>{i.name}<span className="block text-xs text-muted">{[i.color, i.size].filter(Boolean).join(' · ')} × {i.quantity}</span></span>
                 <span>{formatLKR(i.unitPrice * i.quantity)}</span>
               </li>
             ))}
@@ -106,7 +106,7 @@ async function OrderDetail({ number }: { number: string }) {
             {o.fulfilment === 'DELIVERY' && <Row l="Delivery" v={o.shippingFee ? formatLKR(o.shippingFee) : 'Free'} />}
             {o.additionsTotal > 0 && <Row l="Fees" v={formatLKR(o.additionsTotal)} />}
             {o.giftCardAmount > 0 && <Row l="Gift card" v={`− ${formatLKR(o.giftCardAmount)}`} />}
-            <div className="flex justify-between border-t border-neutral-200 pt-2 text-base font-semibold"><dt>Total</dt><dd>{formatLKR(o.total)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-2 text-base font-medium"><dt>Total</dt><dd>{formatLKR(o.total)}</dd></div>
           </dl>
         </div>
         <div className="space-y-5 text-sm">
@@ -120,7 +120,7 @@ async function OrderDetail({ number }: { number: string }) {
             <h2 className="mb-1 font-medium">Payment</h2>
             <p>{PAYMENT_LABELS[o.paymentMethod as PaymentMethod] ?? o.paymentMethod} · {o.paymentStatus === 'PAID' ? 'Paid' : o.paymentStatus === 'COD_COLLECTED' ? 'Paid on delivery' : o.paymentStatus === 'COD_PENDING' ? 'Pay on delivery' : 'Not paid yet'}</p>
           </div>
-          <p className="text-neutral-600">Questions? {settings?.support_phone ? <>Call {settings.support_phone}. </> : null}{settings?.whatsapp_number ? <a className="underline" href={`https://wa.me/${settings.whatsapp_number.replace(/\D/g, '')}`}>WhatsApp us</a> : null}</p>
+          <p className="text-muted">Questions? {settings?.support_phone ? <>Call {settings.support_phone}. </> : null}{settings?.whatsapp_number ? <a className="underline" href={`https://wa.me/${settings.whatsapp_number.replace(/\D/g, '')}`}>WhatsApp us</a> : null}</p>
         </div>
       </div>
     </div>
@@ -136,8 +136,8 @@ async function Resolved({ params }: { params: Promise<{ number: string }> }) {
 
 export default function OrderPage({ params }: PageProps<'/order/[number]'>) {
   return (
-    <section className="mx-auto max-w-4xl px-4 py-8">
-      <Suspense fallback={<p className="text-neutral-500">Loading your order…</p>}>
+    <section className="mx-auto max-w-4xl page-pad py-10 md:py-14">
+      <Suspense fallback={<p className="text-muted">Loading your order…</p>}>
         <Resolved params={params} />
       </Suspense>
     </section>

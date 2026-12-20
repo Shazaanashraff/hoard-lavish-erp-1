@@ -26,14 +26,14 @@ export function OrderLookupForm({ initialNumber = '', goTo = false }: { initialN
     >
       <label className="block text-sm">Order number
         <input value={number} onChange={e => setNumber(e.target.value)} placeholder="WEB-1001" required autoCapitalize="characters"
-          className="mt-1 w-full border border-neutral-300 px-3 py-2 text-sm uppercase outline-none focus:border-neutral-900" />
+          className="mt-1 w-full min-h-[50px] border border-line2 px-4 text-[15px] uppercase outline-none focus:border-ink" />
       </label>
       <label className="block text-sm">Phone number on the order
         <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="077 123 4567" inputMode="tel" autoComplete="tel" required
-          className="mt-1 w-full border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900" />
+          className="mt-1 w-full min-h-[50px] border border-line2 px-4 text-[15px] outline-none focus:border-ink" />
       </label>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <button disabled={busy} className="bg-neutral-900 px-5 py-2.5 text-sm text-white disabled:opacity-50">{busy ? 'Looking…' : 'Find my order'}</button>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <button disabled={busy} className="btn disabled:opacity-50">{busy ? 'Looking…' : 'Find my order'}</button>
     </form>
   );
 }

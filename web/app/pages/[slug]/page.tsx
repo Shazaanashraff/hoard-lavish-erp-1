@@ -40,11 +40,11 @@ async function PageBody({ slug }: { slug: string }) {
   const wa = s.whatsappNumber.replace(/\D/g, '');
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold">{page?.title ?? KNOWN[slug]}</h1>
+      <h1 className="mb-8 md:mb-10 text-[34px] leading-[1.02] tracking-[-0.045em] md:text-[56px]">{page?.title ?? KNOWN[slug]}</h1>
       {page ? (
-        <div className="space-y-4 text-neutral-700">{page.body.split(/\n{2,}/).map((para, i) => <p key={i} className="whitespace-pre-line">{para}</p>)}</div>
+        <div className="space-y-4 text-ink">{page.body.split(/\n{2,}/).map((para, i) => <p key={i} className="whitespace-pre-line">{para}</p>)}</div>
       ) : (
-        <p className="text-neutral-600">This page is coming soon. If you need anything in the meantime, we’re happy to help.</p>
+        <p className="text-muted">This page is coming soon. If you need anything in the meantime, we’re happy to help.</p>
       )}
       {(slug === 'contact' || !page) && (
         <ul className="mt-6 space-y-1 text-sm">
@@ -65,8 +65,8 @@ async function Resolved({ params }: { params: Promise<{ slug: string }> }) {
 
 export default function ContentPage({ params }: PageProps<'/pages/[slug]'>) {
   return (
-    <section className="mx-auto max-w-2xl px-4 py-10">
-      <Suspense fallback={<p className="text-neutral-400">Loading…</p>}><Resolved params={params} /></Suspense>
+    <section className="mx-auto max-w-2xl page-pad py-10">
+      <Suspense fallback={<p className="text-muted/70">Loading…</p>}><Resolved params={params} /></Suspense>
     </section>
   );
 }

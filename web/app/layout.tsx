@@ -1,12 +1,19 @@
 import type { Metadata, Viewport } from 'next';
+import { Inter, Inter_Tight } from 'next/font/google';
 import { Suspense } from 'react';
 import './globals.css';
 import { CartProvider } from '@/components/cart';
 import { Tracker } from '@/components/track';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { Loader } from '@/components/loader';
 
-// Visual design replaces this once approved (docs/ecommerce/01-DECISIONS.md B4); structure and behaviour are final.
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+const interTight = Inter_Tight({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-inter-tight', display: 'swap' });
+
+// Decides before first paint whether the Home loader runs (first visit in a session, motion allowed). Fails open after 6s.
+const LOADER_GATE = `try{if(location.pathname==='/'&&!sessionStorage.getItem('hl_seen')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){var d=document.documentElement;d.setAttribute('data-loader','');setTimeout(function(){d.removeAttribute('data-loader')},6000)}}catch(e){}`;
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://hoardlavish.com'),
   title: { default: 'Hoard Lavish', template: '%s · Hoard Lavish' },
@@ -17,17 +24,21 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#111111',
+  themeColor: '#151412',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="flex min-h-full flex-col bg-white text-neutral-900">
+    <html lang="en" className={`${inter.variable} ${interTight.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LOADER_GATE }} />
+      </head>
+      <body className="flex min-h-full flex-col bg-cream text-ink">
         <CartProvider>
           <Suspense fallback={null}><Tracker /></Suspense>
-          <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-white focus:p-2">Skip to content</a>
-          <Suspense fallback={<div className="h-14 border-b border-neutral-200" />}>
+          <Loader />
+          <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-cream focus:p-2">Skip to content</a>
+          <Suspense fallback={<div className="h-16 md:h-[88px]" />}>
             <SiteHeader />
           </Suspense>
           <main id="main" className="flex-1">{children}</main>

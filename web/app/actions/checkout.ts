@@ -1,6 +1,7 @@
 'use server';
 
 import { db, isDbConfigured } from '@/lib/supabase-server';
+import { isDemo } from '@/lib/demo-catalog';
 import { buildQuote, availablePaymentMethods, type CartLineInput } from '@/lib/orders';
 import { normalizePhone, toLocalPhone, type Fulfilment, type PaymentMethod } from '@/lib/checkout-core';
 import { getSettings } from '@/lib/catalog';
@@ -27,6 +28,7 @@ export type PlaceOrderResult =
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 export async function placeOrderAction(raw: PlaceOrderInput): Promise<PlaceOrderResult> {
+  if (isDemo()) return { ok: false, error: 'This is a design preview, so orders are switched off.' };
   if (!isDbConfigured()) return { ok: false, error: 'The shop is not connected yet.' };
 
   const name = clean(raw?.name, 80);

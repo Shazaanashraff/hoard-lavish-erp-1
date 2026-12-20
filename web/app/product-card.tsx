@@ -1,27 +1,39 @@
 import Link from 'next/link';
+import { Garment, swatchFor } from '@/components/garment';
 import { formatLKR } from '@/lib/money';
 import type { WebProduct } from '@/lib/types';
 
-/** Placeholder card: fields and layout follow the approved design later (decision B4). */
-export function ProductCard({ product }: { product: WebProduct }) {
+/** Product tile from the design board: photo, a small tag, name and price on one line, colour dots. */
+export function ProductCard({ product, compact = false, newTag = false }: { product: WebProduct; compact?: boolean; newTag?: boolean }) {
   const image = product.media.find(m => m.kind === 'IMAGE');
   const soldOut = product.totalStock <= 0;
+  const low = !soldOut && product.totalStock <= 3;
+  const tag = soldOut ? 'Sold out' : low ? `Only ${product.totalStock} left` : product.compareAtPrice && product.compareAtPrice > product.minPrice ? 'Offer' : newTag ? 'New' : null;
+  const price = product.minPrice === product.maxPrice ? formatLKR(product.minPrice) : `From ${formatLKR(product.minPrice)}`;
+  const size = compact ? 'text-[13px]' : 'text-[13px] md:text-[15px]';
   return (
-    <Link href={`/products/${product.slug}`} className="group block">
-      <div className="aspect-[3/4] overflow-hidden bg-neutral-100">
+    <Link href={`/products/${product.slug}`} className="press group grid gap-3 text-ink">
+      <div className={`relative aspect-[3/4] overflow-hidden ${soldOut ? 'opacity-55' : ''}`}>
+        {tag && <span className="absolute left-3 top-3 z-[1] text-xs font-medium">{tag}</span>}
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image.url} alt={image.alt || product.title} className="h-full w-full object-cover" loading="lazy" />
+          <img src={image.url} alt={image.alt || product.title} loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]" />
         ) : (
-          <div className="flex h-full items-center justify-center text-xs text-neutral-400">Photo coming soon</div>
+          <Garment title={product.title} color={product.colors[0]} />
         )}
       </div>
-      <div className="mt-2 text-sm">
-        <p className="font-medium">{product.title}</p>
-        <p className={soldOut ? 'text-neutral-400' : ''}>
-          {soldOut ? 'Sold out' : product.minPrice === product.maxPrice ? formatLKR(product.minPrice) : `From ${formatLKR(product.minPrice)}`}
-        </p>
+      <div className={`flex items-baseline justify-between gap-2.5 leading-5 ${size}`}>
+        <span>{product.title}</span>
+        <span className="whitespace-nowrap text-muted">{soldOut ? 'Notify me' : price}</span>
       </div>
+      {product.colors.length > 1 && (
+        <div className="flex gap-1.5" aria-label={`${product.colors.length} colours`}>
+          {product.colors.slice(0, 6).map(c => (
+            <span key={c} title={c} className="h-2 w-2 rounded-full shadow-[inset_0_0_0_1px_rgba(27,31,39,.15)] md:h-[9px] md:w-[9px]" style={{ background: swatchFor(c) }} />
+          ))}
+        </div>
+      )}
     </Link>
   );
 }

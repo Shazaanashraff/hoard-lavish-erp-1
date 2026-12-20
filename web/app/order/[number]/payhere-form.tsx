@@ -5,7 +5,7 @@ export function PayhereForm({ action, fields }: { action: string; fields: Record
   return (
     <form action={action} method="post">
       {Object.entries(fields).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <button className="w-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white sm:w-auto">Pay now with PayHere</button>
+      <button className="w-full btn sm:w-auto">Pay now with PayHere</button>
     </form>
   );
 }

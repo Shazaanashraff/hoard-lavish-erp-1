@@ -1,38 +1,61 @@
 import Link from 'next/link';
 import { getSettings } from '@/lib/catalog';
+import { Icon } from './icons';
 import { NewsletterForm } from './newsletter-form';
+
+const col = 'grid content-start gap-2';
+const head = 'mb-1.5 text-sm text-cream/50';
+const a = 'text-[15px] leading-6 text-cream transition-opacity hover:opacity-70';
 
 export async function SiteFooter() {
   const s = await getSettings();
   const wa = s.whatsappNumber.replace(/\D/g, '');
   return (
-    <footer className="mt-16 border-t border-neutral-200 bg-neutral-50 text-sm text-neutral-600">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 md:grid-cols-4">
-        <div className="md:col-span-1">
-          <p className="font-semibold tracking-[0.2em] text-neutral-900">HOARD LAVISH</p>
-          <p className="mt-2">Menswear, made to be worn. Island-wide delivery across Sri Lanka.</p>
+    <footer className="overflow-hidden bg-ink text-cream">
+      <div className="grid gap-9 px-5 pb-6 pt-12 md:gap-16 md:px-12 md:pb-7 md:pt-[88px]">
+        <div className="grid gap-9 md:grid-cols-[1.6fr_1fr_1fr_1.2fr] md:gap-12">
+          <div className="max-w-[420px]">
+            <p className="font-display text-[26px] font-medium leading-[1.15] tracking-[-0.03em] md:text-[32px]">New drops, once or twice a month.</p>
+            <NewsletterForm />
+          </div>
+          <div className="grid grid-cols-2 gap-7 md:contents">
+            <nav aria-label="Shop" className={col}>
+              <p className={head}>Shop</p>
+              <Link href="/collections" className={a}>Shop all</Link>
+              <Link href="/offers" className={a}>Offers</Link>
+              <Link href="/gift-cards" className={a}>Gift cards</Link>
+              <Link href="/wishlist" className={a}>Wishlist</Link>
+            </nav>
+            <nav aria-label="Help" className={col}>
+              <p className={head}>Help</p>
+              <Link href="/track" className={a}>Track an order</Link>
+              <Link href="/size-guide" className={a}>Sizes</Link>
+              <Link href="/pages/shipping" className={a}>Delivery</Link>
+              <Link href="/pages/returns" className={a}>Returns and exchanges</Link>
+              <Link href="/pages/contact" className={a}>Contact</Link>
+            </nav>
+          </div>
+          <div className={col}>
+            <p className={head}>Visit</p>
+            <Link href="/pages/about" className={a}>About us</Link>
+            <Link href="/pages/privacy" className={a}>Privacy</Link>
+            <Link href="/pages/terms" className={a}>Terms</Link>
+            {s.supportPhone && <a href={`tel:${s.supportPhone}`} className={a}>{s.supportPhone}</a>}
+            {wa && (
+              <a href={`https://wa.me/${wa}`} rel="noopener" className="press mt-2.5 inline-flex h-12 w-fit items-center gap-2.5 rounded-full border border-cream/40 px-[18px] text-[15px]">
+                <Icon name="chat" size={18} />WhatsApp us
+              </a>
+            )}
+          </div>
         </div>
-        <nav aria-label="Help" className="flex flex-col gap-2">
-          <p className="font-medium text-neutral-900">Help</p>
-          <Link href="/track" className="hover:underline">Track an order</Link>
-          <Link href="/size-guide" className="hover:underline">Size guide</Link>
-          <Link href="/pages/shipping" className="hover:underline">Shipping</Link>
-          <Link href="/pages/returns" className="hover:underline">Returns &amp; exchanges</Link>
-          <Link href="/gift-cards" className="hover:underline">Gift cards</Link>
-          <Link href="/wishlist" className="hover:underline">Wishlist</Link>
-        </nav>
-        <nav aria-label="Company" className="flex flex-col gap-2">
-          <p className="font-medium text-neutral-900">Company</p>
-          <Link href="/pages/about" className="hover:underline">About us</Link>
-          <Link href="/pages/contact" className="hover:underline">Contact</Link>
-          <Link href="/pages/privacy" className="hover:underline">Privacy</Link>
-          <Link href="/pages/terms" className="hover:underline">Terms</Link>
-          {wa && <a href={`https://wa.me/${wa}`} className="hover:underline" rel="noopener">WhatsApp us</a>}
-          {s.supportPhone && <a href={`tel:${s.supportPhone}`} className="hover:underline">{s.supportPhone}</a>}
-        </nav>
-        <NewsletterForm />
+        <div aria-hidden className="font-display -mx-1 whitespace-nowrap text-[17vw] font-medium leading-[0.8] tracking-[-0.055em] md:-mx-2.5 md:text-[16.4vw]">
+          Hoard Lavish
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] leading-[18px] text-cream/55">
+          <span>Island-wide delivery across Sri Lanka</span>
+          <span>© {new Date().getFullYear()} Hoard Lavish · Sri Lanka</span>
+        </div>
       </div>
-      <div className="border-t border-neutral-200 py-4 text-center text-xs text-neutral-500">© Hoard Lavish</div>
     </footer>
   );
 }

@@ -1,6 +1,7 @@
 import 'server-only';
 import { cacheLife, cacheTag } from 'next/cache';
 import { db, isDbConfigured } from './supabase-server';
+import { DEMO_COLLECTIONS, DEMO_PRODUCTS, isDemo } from './demo-catalog';
 import { buildProduct, type GroupRow, type MediaRow, type VariantRow } from './catalog-core';
 import type { StoreSettings, WebCollection, WebProduct } from './types';
 
@@ -53,6 +54,7 @@ async function stockFor(productIds: string[], branchId: string | null): Promise<
 }
 
 async function loadProducts(groupFilter?: { slug: string }): Promise<WebProduct[]> {
+  if (isDemo()) return groupFilter ? DEMO_PRODUCTS.filter(p => p.slug === groupFilter.slug) : DEMO_PRODUCTS;
   if (!isDbConfigured()) return [];
   const settings = await getSettings();
 
@@ -105,6 +107,7 @@ export async function getCollections(): Promise<WebCollection[]> {
   'use cache';
   cacheTag('catalog');
   cacheLife('hours');
+  if (isDemo()) return DEMO_COLLECTIONS;
   if (!isDbConfigured()) return [];
   const { data } = await db()
     .from('web_collections')

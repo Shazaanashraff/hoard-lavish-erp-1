@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useCart } from '@/components/cart';
 import { useQuote } from '@/components/use-quote';
 import { formatLKR } from '@/lib/money';
+import { Garment } from '@/components/garment';
 
 const KEY = 'hl_checkout_v1';
 
@@ -42,40 +43,41 @@ export function BagView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote]);
 
-  if (!cart.ready) return <p className="text-neutral-500">Loading…</p>;
+  if (!cart.ready) return <p className="text-muted">Loading…</p>;
   if (cart.lines.length === 0) {
     return (
-      <div className="py-10 text-center">
-        <p className="text-neutral-600">Your bag is empty.</p>
-        <Link href="/" className="mt-4 inline-block bg-neutral-900 px-6 py-3 text-sm text-white">Start shopping</Link>
+      <div className="grid justify-items-center gap-2 py-16 text-center">
+        <p className="font-display text-[28px] font-medium tracking-[-0.04em] md:text-[40px]">Your bag is empty.</p>
+        <p className="text-muted">Have a look at what is new.</p>
+        <Link href="/" className="btn mt-6">Start shopping</Link>
       </div>
     );
   }
 
   const p = quote?.price;
   return (
-    <div className="grid gap-8 md:grid-cols-[1fr_20rem]">
-      <ul className="divide-y divide-neutral-200 border-y border-neutral-200">
+    <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_400px] md:gap-16">
+      <ul className="divide-y divide-line border-y border-line2">
         {(quote?.lines ?? cart.lines.map(l => ({ productId: l.productId, groupId: '', slug: '', title: 'Loading…', color: '', size: '', imageUrl: null, unitPrice: 0, quantity: l.quantity, available: 99, issue: null }))).map(l => (
-          <li key={l.productId} className="flex gap-4 py-4">
-            <div className="h-28 w-20 shrink-0 overflow-hidden bg-neutral-100">
+          <li key={l.productId} className="flex gap-4 py-5 md:gap-6">
+            <div className="aspect-[3/4] w-24 shrink-0 overflow-hidden md:w-32">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {l.imageUrl && <img src={l.imageUrl} alt="" className="h-full w-full object-cover" />}
+              {l.imageUrl ? <img src={l.imageUrl} alt="" className="h-full w-full object-cover" /> : <Garment title={l.title} color={l.color} />}
             </div>
             <div className="flex min-w-0 flex-1 flex-col">
-              {l.slug ? <Link href={`/products/${l.slug}`} className="font-medium hover:underline">{l.title}</Link> : <span className="font-medium">{l.title}</span>}
-              <p className="text-sm text-neutral-500">{[l.color, l.size].filter(Boolean).join(' · ')}</p>
-              {l.issue === 'SOLD_OUT' && <p className="mt-1 text-sm text-red-600">Sold out. Please remove it.</p>}
-              {l.issue === 'REDUCED' && <p className="mt-1 text-sm text-amber-700">Only {l.available} left; we’ve updated the quantity.</p>}
+              {l.slug ? <Link href={`/products/${l.slug}`} className="text-[15px] font-medium hover:underline">{l.title}</Link> : <span className="text-[15px] font-medium">{l.title}</span>}
+              <p className="text-sm text-muted">{[l.color, l.size].filter(Boolean).join(' · ')}</p>
+              {l.issue === 'SOLD_OUT' && <p className="mt-1 text-sm text-danger">Sold out. Please remove it.</p>}
+              {l.issue === 'REDUCED' && <p className="mt-1 text-sm text-gold">Only {l.available} left; we’ve updated the quantity.</p>}
               <div className="mt-auto flex items-center justify-between pt-2">
-                <div className="inline-flex items-center border border-neutral-300">
-                  <button aria-label="Fewer" className="px-3 py-1" onClick={() => cart.setQuantity(l.productId, Math.max(1, l.quantity - 1))} disabled={l.quantity <= 1}>−</button>
+                <div className="inline-flex h-11 items-center rounded-full border border-line2 bg-paper">
+                  <button aria-label="Fewer" className="grid h-11 w-11 place-items-center disabled:opacity-30" onClick={() => cart.setQuantity(l.productId, Math.max(1, l.quantity - 1))} disabled={l.quantity <= 1}>−</button>
                   <span className="min-w-8 text-center text-sm" aria-live="polite">{l.quantity}</span>
-                  <button aria-label="More" className="px-3 py-1" onClick={() => cart.setQuantity(l.productId, l.quantity + 1)} disabled={l.quantity >= Math.min(10, l.available)}>+</button>
+                  <button aria-label="More" className="grid h-11 w-11 place-items-center disabled:opacity-30" onClick={() => cart.setQuantity(l.productId, l.quantity + 1)} disabled={l.quantity >= Math.min(10, l.available)}>+</button>
                 </div>
                 <div className="text-right text-sm">
                   <p>{formatLKR(l.unitPrice * l.quantity)}</p>
-                  <button onClick={() => cart.remove(l.productId)} className="text-neutral-500 underline">Remove</button>
+                  <button onClick={() => cart.remove(l.productId)} className="mt-1 text-[13px] text-muted underline underline-offset-4">Remove</button>
                 </div>
               </div>
             </div>
@@ -83,10 +85,10 @@ export function BagView() {
         ))}
       </ul>
 
-      <aside className="space-y-4 self-start border border-neutral-200 p-4" aria-live="polite">
-        <h2 className="font-medium">Summary</h2>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <dl className="space-y-1 text-sm">
+      <aside className="space-y-5 self-start rounded-[10px] bg-paper p-5 md:sticky md:top-28 md:p-7" aria-live="polite">
+        <h2 className="text-[22px] md:text-[26px]">Summary</h2>
+        {error && <p className="text-sm text-danger">{error}</p>}
+        <dl className="space-y-2 text-[15px]">
           <Row label="Items" value={p ? formatLKR(p.itemsSubtotal) : '…'} />
           {p && p.offerDiscount > 0 && <Row label={`Offers (${p.appliedOffers.map(o => o.name).join(', ')})`} value={`− ${formatLKR(p.offerDiscount)}`} />}
           {p && p.couponDiscount > 0 && <Row label={`Code ${quote?.couponCode ?? ''}`} value={`− ${formatLKR(p.couponDiscount)}`} />}
@@ -98,14 +100,14 @@ export function BagView() {
         >
           <input
             value={coupon} onChange={e => setCoupon(e.target.value)} placeholder="Discount code" aria-label="Discount code"
-            className="min-w-0 flex-1 border border-neutral-300 px-3 py-2 text-sm uppercase outline-none focus:border-neutral-900"
+            className="min-h-[50px] min-w-0 flex-1 border border-line2 px-4 text-[15px] uppercase outline-none focus:border-ink"
           />
-          <button className="border border-neutral-900 px-3 py-2 text-sm">Apply</button>
+          <button className="btn-line btn-sm min-h-[50px]">Apply</button>
         </form>
-        {quote?.couponMessage && <p className="text-sm text-red-600">{quote.couponMessage}</p>}
+        {quote?.couponMessage && <p className="text-sm text-danger">{quote.couponMessage}</p>}
         <Link
           href="/checkout" aria-disabled={!quote?.ok || loading}
-          className={`block bg-neutral-900 px-6 py-3 text-center text-sm font-medium text-white ${!quote?.ok ? 'pointer-events-none opacity-40' : ''}`}
+          className={`btn w-full ${!quote?.ok ? 'pointer-events-none opacity-40' : ''}`}
         >Checkout</Link>
       </aside>
     </div>
@@ -114,7 +116,7 @@ export function BagView() {
 
 function Row({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
   return (
-    <div className={`flex justify-between gap-3 ${muted ? 'text-neutral-500' : ''}`}>
+    <div className={`flex justify-between gap-3 ${muted ? 'text-muted' : ''}`}>
       <dt>{label}</dt><dd className="shrink-0">{value}</dd>
     </div>
   );

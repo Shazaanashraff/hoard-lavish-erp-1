@@ -12,9 +12,9 @@ async function CheckoutLoader() {
 
 export default function CheckoutPage() {
   return (
-    <section className="mx-auto max-w-5xl px-4 py-8">
-      <h1 className="mb-6 text-2xl font-semibold">Checkout</h1>
-      <Suspense fallback={<p className="text-neutral-500">Loading…</p>}>
+    <section className="mx-auto max-w-5xl page-pad py-10 md:py-14">
+      <h1 className="mb-8 md:mb-10 text-[34px] leading-[1.02] tracking-[-0.045em] md:text-[56px]">Checkout</h1>
+      <Suspense fallback={<p className="text-muted">Loading…</p>}>
         <CheckoutLoader />
       </Suspense>
     </section>

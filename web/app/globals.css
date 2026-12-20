@@ -1,21 +1,126 @@
 @import "tailwindcss";
 
-/* The store is designed light-only. (A dark-mode override here made the pages black with dark text.) */
+/*
+ * Hoard Lavish store look (approved design board v3, Dec 15): warm off-white, near-black ink, one display
+ * grotesk (Inter Tight) over Inter, pill buttons, thin lines, lots of space. Light-only on purpose: a dark-mode
+ * override once made the pages black with dark text.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
   color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+@theme {
+  --color-cream: #F4F0E9;
+  --color-paper: #FBF9F5;
+  --color-ink: #151412;
+  --color-muted: #6E675C;
+  --color-line: #E2DBCF;
+  --color-line2: #D6CDBE;
+  --color-surf: #EAE4DA;
+  --color-goldl: #E3CFA8;
+  --color-gold: #8C6A3C;
+  --color-danger: #9A3B23;
+  --color-dark: #26231F;
+  --font-sans: var(--font-inter), Inter, system-ui, sans-serif;
+  --font-display: var(--font-inter-tight), 'Inter Tight', Inter, system-ui, sans-serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  body {
+    background: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.035em;
+  }
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea {
+    background-color: var(--color-paper);
+    border-radius: 10px;
+  }
+  input[type='checkbox'], input[type='radio'] {
+    accent-color: var(--color-ink);
+  }
+  ::selection {
+    background: var(--color-goldl);
+  }
+}
+
+@layer components {
+  /* Pill buttons. .btn = ink, .btn-line = outline, .btn-cream = on dark, .btn-ghost = outline on dark. */
+  .btn, .btn-line, .btn-cream, .btn-ghost {
+    display: inline-flex; align-items: center; justify-content: center; gap: 14px;
+    min-height: 52px; padding: 0 28px; border-radius: 999px; border: 1px solid transparent;
+    font-size: 15px; font-weight: 500; line-height: 1; letter-spacing: -0.005em; white-space: nowrap;
+    transition: transform 120ms ease, opacity 120ms ease, background-color 120ms ease;
+  }
+  .btn { background: var(--color-ink); color: var(--color-cream); border-color: var(--color-ink); }
+  .btn-line { background: transparent; color: var(--color-ink); border-color: var(--color-ink); }
+  .btn-cream { background: var(--color-cream); color: var(--color-ink); border-color: var(--color-cream); }
+  .btn-ghost { background: transparent; color: var(--color-cream); border-color: rgb(244 240 233 / 0.55); }
+  .btn:active, .btn-line:active, .btn-cream:active, .btn-ghost:active, .press:active { transform: scale(0.98); }
+  .btn:hover, .btn-line:hover, .btn-cream:hover, .btn-ghost:hover { opacity: 0.85; }
+  .btn:disabled, .btn-line:disabled, .btn[aria-disabled='true'] { opacity: 0.4; pointer-events: none; }
+  .btn-sm { min-height: 44px; padding: 0 20px; font-size: 14px; }
+
+  .field {
+    height: 50px; width: 100%; padding: 0 16px; border: 1px solid var(--color-line2); border-radius: 10px;
+    background: var(--color-paper); font-size: 15px; outline: none;
+  }
+  .field:focus { border-color: var(--color-ink); }
+
+  .page-pad { padding-left: 20px; padding-right: 20px; }
+  @media (min-width: 768px) { .page-pad { padding-left: 48px; padding-right: 48px; } }
+}
+
+/* ---------- motion ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes up { from { transform: translateY(110%); } to { transform: none; } }
+@keyframes kb { from { transform: scale(1.1); } to { transform: scale(1); } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slidein { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes mq { to { transform: translateX(-50%); } }
+
+.in { animation: rise 480ms cubic-bezier(.22,.61,.36,1) both; }
+.fade-in { animation: fade 260ms ease both; }
+.panel-in { animation: slidein 380ms cubic-bezier(.22,.61,.36,1) both; }
+.kb { animation: kb 2600ms cubic-bezier(.16,1,.3,1) both; }
+.w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .06em; }
+.w > span { display: inline-block; animation: up 900ms cubic-bezier(.16,1,.3,1) both; }
+
+/* Scroll reveal: the line under the hero lifts in and its words fill from outline to solid. */
+.rv { view-timeline: --rv; animation: rvLift linear both; animation-timeline: --rv; animation-range: cover 0% cover 60%; }
+@keyframes rvLift { from { transform: translateY(70px); } to { transform: none; } }
+.rw { -webkit-text-stroke: 1px transparent; animation: rvFill linear both; animation-timeline: --rv; }
+@keyframes rvFill { from { color: transparent; -webkit-text-stroke-color: rgb(21 20 18 / .38); } to { -webkit-text-stroke-color: transparent; } }
+
+/* Endless strips. Hover or touch pauses. */
+.mqw { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.mq { display: flex; width: max-content; animation: mq var(--t, 60s) linear infinite; }
+.mq.rev { animation-direction: reverse; }
+.mqw:hover .mq, .mqw:active .mq { animation-play-state: paused; }
+
+/* ---------- loader (first visit to Home in a session; an inline script sets html[data-loader]) ---------- */
+.ld { display: none; }
+html[data-loader] .ld { display: block; position: fixed; inset: 0; z-index: 60; background: var(--color-ink); color: var(--color-cream); }
+html[data-loader] body { overflow: hidden; }
+/* Hold the hero's entrance until the loader opens. */
+html[data-loader] .w > span, html[data-loader] .in, html[data-loader] .kb { animation-play-state: paused; }
+
+@keyframes ldLine { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ldDome { from { clip-path: ellipse(70% 0% at 50% 100%); } 25% { clip-path: ellipse(70% 22% at 50% 100%); } to { clip-path: ellipse(160% 170% at 50% 100%); } }
+@keyframes ldGone { to { opacity: 0; visibility: hidden; } }
+.ld-line { transform-origin: left; animation: ldLine 1300ms cubic-bezier(.65,0,.35,1) both; }
+.ld-dome { position: absolute; inset: 0; background: radial-gradient(120% 90% at 60% 35%, #3A352F 0%, var(--color-dark) 55%, #171513 100%); clip-path: ellipse(70% 0% at 50% 100%); }
+.ld[data-stage='open'] .ld-dome, .ld[data-stage='done'] .ld-dome { animation: ldDome 1400ms cubic-bezier(.76,0,.24,1) both; }
+.ld[data-stage='open'] .ld-bar, .ld[data-stage='done'] .ld-bar { opacity: 0; transition: opacity 300ms ease; }
+.ld-mark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(1.9); transform-origin: center; white-space: nowrap; transition: left 1200ms cubic-bezier(.76,0,.24,1), top 1200ms cubic-bezier(.76,0,.24,1), transform 1200ms cubic-bezier(.76,0,.24,1); }
+.ld[data-stage='open'] .ld-mark, .ld[data-stage='done'] .ld-mark { left: var(--lx, 20px); top: var(--ly, 32px); transform: translate(0, -50%) scale(1); }
+.ld[data-stage='done'] { animation: ldGone 450ms ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rv, .rw, .mq, .in, .fade-in, .panel-in, .kb, .w > span, .ld-line, .ld-dome { animation: none !important; }
+  .ld-mark { transition: none !important; }
 }

@@ -46,8 +46,8 @@ async function ProductDetail({ slug }: { slug: string }) {
 export default async function ProductPage({ params }: PageProps<'/products/[slug]'>) {
   const { slug } = await params;
   return (
-    <section className="mx-auto max-w-6xl px-4 py-8">
-      <Suspense fallback={<p className="text-neutral-400">Loading…</p>}>
+    <section className="mx-auto max-w-[1440px] page-pad pb-20 pt-2 md:pb-24 md:pt-4">
+      <Suspense fallback={<p className="text-muted/70">Loading…</p>}>
         <ProductDetail slug={slug} />
       </Suspense>
     </section>

@@ -8,6 +8,8 @@ import { useWishlist } from '@/components/wishlist';
 import { notifyBackInStockAction } from '@/app/actions/engage';
 import { stockLabel } from '@/lib/catalog-core';
 import { formatLKR } from '@/lib/money';
+import { Garment, swatchFor } from '@/components/garment';
+import { Icon } from '@/components/icons';
 import type { WebProduct } from '@/lib/types';
 
 export function ProductExperience({ product, lowStockThreshold }: { product: WebProduct; lowStockThreshold: number }) {
@@ -51,9 +53,9 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
   const saved = product.compareAtPrice && product.compareAtPrice > price ? product.compareAtPrice : null;
 
   return (
-    <div className="grid gap-8 md:grid-cols-2">
-      <div>
-        <div className="aspect-[3/4] overflow-hidden bg-neutral-100">
+    <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_500px] md:items-start md:gap-16">
+      <div className="-mx-5 md:mx-0">
+        <div className="relative aspect-[4/5] overflow-hidden md:rounded-lg">
           {shown?.kind === 'VIDEO' ? (
             <video
               key={shown.id} src={shown.url} poster={shown.posterUrl ?? undefined} controls playsInline muted preload="metadata"
@@ -65,16 +67,16 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
             // eslint-disable-next-line @next/next/no-img-element
             <img src={shown.url} alt={shown.alt || product.title} className="h-full w-full object-cover" />
           ) : (
-            <div className="flex h-full items-center justify-center text-sm text-neutral-400">Photo coming soon</div>
+            <Garment title={product.title} color={color || product.colors[0]} size="40%" />
           )}
         </div>
         {media.length > 1 && (
-          <ul className="mt-2 grid grid-cols-5 gap-2" aria-label="More views">
+          <ul className="mt-3 grid grid-cols-4 gap-3 px-5 md:grid-cols-5 md:px-0" aria-label="More views">
             {media.slice(0, 5).map((m, i) => (
               <li key={m.id}>
                 <button
                   onClick={() => setMediaIndex(i)} aria-label={`View ${i + 1}${m.kind === 'VIDEO' ? ' (video)' : ''}`}
-                  className={`block aspect-square w-full overflow-hidden border ${i === mediaIndex ? 'border-neutral-900' : 'border-transparent'} bg-neutral-100`}
+                  className={`block aspect-[4/5] w-full overflow-hidden rounded-[10px] bg-surf md:rounded-[14px] ${i === mediaIndex ? 'outline-2 outline-ink' : ''}`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={m.kind === 'VIDEO' ? (m.posterUrl ?? '') : m.url} alt="" className="h-full w-full object-cover" loading="lazy" />
@@ -85,31 +87,35 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
         )}
       </div>
 
-      <div>
-        <div className="flex items-start justify-between gap-3">
-          <h1 className="text-2xl font-semibold">{product.title}</h1>
-          <button
-            onClick={() => wish.toggle(product.id)} aria-pressed={wish.has(product.id)}
-            aria-label={wish.has(product.id) ? 'Remove from wishlist' : 'Add to wishlist'}
-            className="mt-1 text-xl leading-none"
-          >{wish.has(product.id) ? '♥' : '♡'}</button>
+      <div className="grid gap-5 md:sticky md:top-28 md:gap-6">
+        <div className="grid gap-2">
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="text-[30px] leading-[1.05] tracking-[-0.045em] md:text-[40px]">{product.title}</h1>
+            <button
+              onClick={() => wish.toggle(product.id)} aria-pressed={wish.has(product.id)}
+              aria-label={wish.has(product.id) ? 'Remove from wishlist' : 'Add to wishlist'}
+              className="press -mr-2 grid h-11 w-11 shrink-0 place-items-center"
+            ><Icon name="heart" size={22} stroke={1.5} fill={wish.has(product.id) ? 'currentColor' : 'none'} /></button>
+          </div>
+          <div className="flex flex-wrap items-baseline gap-3">
+            <span className="font-display text-2xl font-medium">{formatLKR(price)}</span>
+            {saved && <span className="text-sm text-muted line-through">{formatLKR(saved)}</span>}
+          </div>
         </div>
-        <p className="mt-2 text-lg">
-          {formatLKR(price)} {saved && <span className="ml-2 text-sm text-neutral-400 line-through">{formatLKR(saved)}</span>}
-        </p>
 
         {product.colors.length > 0 && (
-          <fieldset className="mt-6">
-            <legend className="text-sm font-medium">Colour: <span className="font-normal text-neutral-600">{color}</span></legend>
-            <div className="mt-2 flex flex-wrap gap-2">
+          <fieldset className="grid gap-2.5">
+            <legend className="mb-2.5 text-sm font-medium">Colour: <span className="text-muted">{color}</span></legend>
+            <div className="flex flex-wrap gap-2.5">
               {product.colors.map(c => {
                 const anyStock = product.variants.some(v => v.color === c && v.stock > 0);
                 return (
                   <button
-                    key={c} aria-pressed={c === color}
+                    key={c} aria-pressed={c === color} aria-label={`${c}${anyStock ? '' : ', sold out'}`} title={c}
                     onClick={() => { setColor(c); setSize(''); setMediaIndex(0); track({ t: 'color_click', groupId: product.id, color: c }); }}
-                    className={`border px-3 py-1.5 text-sm ${c === color ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300'} ${anyStock ? '' : 'opacity-50'}`}
-                  >{c}</button>
+                    className={`press h-10 w-10 rounded-full shadow-[inset_0_0_0_1px_rgba(27,31,39,.15)] ${c === color ? 'outline-2 outline-offset-2 outline-ink' : ''} ${anyStock ? '' : 'opacity-40'}`}
+                    style={{ background: swatchFor(c) }}
+                  />
                 );
               })}
             </div>
@@ -117,19 +123,19 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
         )}
 
         {product.sizes.length > 0 && (
-          <fieldset className="mt-6">
-            <legend className="flex w-full items-center justify-between text-sm font-medium">
-              <span>Size{size ? `: ${size}` : ''}</span>
-              <Link href="/size-guide" className="font-normal text-neutral-600 underline">Size guide &amp; find my size</Link>
+          <fieldset className="grid gap-2.5">
+            <legend className="mb-2.5 flex w-full items-center justify-between text-sm font-medium">
+              <span>Size: <span className="text-muted">{size || 'Choose one'}</span></span>
+              <Link href="/size-guide" className="py-3 text-[13px] font-medium underline underline-offset-4">Size chart and find my size</Link>
             </legend>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="grid grid-cols-5 gap-2">
               {sizesForColor.map(({ size: s, variant: v }) => {
                 const out = !v || v.stock <= 0;
                 return (
                   <button
-                    key={s} aria-pressed={s === size} disabled={!v}
+                    key={s} aria-pressed={s === size} disabled={!v} aria-label={`${s}${out ? ', sold out' : ''}`}
                     onClick={() => { setSize(s); setAdded(false); track({ t: 'size_click', groupId: product.id, size: s }); }}
-                    className={`min-w-12 border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-30 ${s === size ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300'} ${out && s !== size ? 'text-neutral-400 line-through' : ''}`}
+                    className={`press h-12 min-w-0 rounded-md border text-sm font-medium disabled:cursor-not-allowed disabled:opacity-30 ${s === size ? 'border-ink bg-ink text-cream' : 'border-line2 bg-paper'} ${out && s !== size ? 'text-muted/70 line-through' : ''}`}
                   >{s}</button>
                 );
               })}
@@ -137,8 +143,8 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
           </fieldset>
         )}
 
-        <div className="mt-6 space-y-3">
-          {label && !needSize && <p className={`text-sm ${soldOut ? 'text-neutral-500' : 'text-amber-700'}`}>{label}</p>}
+        <div className="grid gap-3">
+          {label && !needSize && <p className={`text-sm font-medium ${soldOut ? 'text-muted' : 'text-gold'}`}>{label}</p>}
           {!soldOut || needSize ? (
             <button
               disabled={needSize || !variant}
@@ -148,25 +154,42 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
                 trackWithAttribution({ t: 'add_to_bag', groupId: product.id });
                 setAdded(true);
               }}
-              className="w-full bg-neutral-900 px-6 py-3 text-sm font-medium tracking-wide text-white disabled:bg-neutral-300"
+              className="btn min-h-[58px] w-full disabled:opacity-40"
             >{needSize ? 'Choose a size' : 'Add to bag'}</button>
           ) : variant ? (
             <NotifyMe productId={variant.productId} />
           ) : null}
           {added && (
-            <p role="status" className="text-sm text-neutral-700">
-              Added to your bag. <Link href="/bag" className="underline">View bag</Link> · <Link href="/checkout" className="underline">Checkout</Link>
+            <p role="status" className="fade-in text-sm">
+              Added to your bag. <Link href="/bag" className="underline underline-offset-4">View bag</Link> · <Link href="/checkout" className="underline underline-offset-4">Checkout</Link>
             </p>
           )}
         </div>
 
-        {product.description && <p className="mt-8 whitespace-pre-line text-neutral-600">{product.description}</p>}
-        {Object.keys(product.details).length > 0 && (
-          <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            {Object.entries(product.details).map(([k, v]) => (
-              <div key={k} className="contents"><dt className="text-neutral-500">{k}</dt><dd>{String(v)}</dd></div>
-            ))}
-          </dl>
+        <div className="grid gap-3 text-sm">
+          <p className="flex items-center gap-3"><Icon name="truck" />Island-wide delivery across Sri Lanka</p>
+          <p className="flex items-center gap-3"><Icon name="store" />Free pick-up at the store, we text you when it is ready</p>
+        </div>
+
+        {(product.description || Object.keys(product.details).length > 0) && (
+          <div className="border-y border-line">
+            {product.description && (
+              <details open className="group border-b border-line last:border-b-0">
+                <summary className="flex h-14 cursor-pointer list-none items-center justify-between text-[15px] font-medium">Description<span aria-hidden className="transition-transform group-open:rotate-180">⌄</span></summary>
+                <p className="whitespace-pre-line pb-5 text-sm leading-[22px] text-muted">{product.description}</p>
+              </details>
+            )}
+            {Object.keys(product.details).length > 0 && (
+              <details className="group">
+                <summary className="flex h-14 cursor-pointer list-none items-center justify-between text-[15px] font-medium">Details and care<span aria-hidden className="transition-transform group-open:rotate-180">⌄</span></summary>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 pb-5 text-sm">
+                  {Object.entries(product.details).map(([k, v]) => (
+                    <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd>{String(v)}</dd></div>
+                  ))}
+                </dl>
+              </details>
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -180,7 +203,7 @@ function NotifyMe({ productId }: { productId: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <form
-      className="space-y-2 border border-neutral-200 p-3"
+      className="grid gap-3 rounded-md bg-surf p-[18px]"
       onSubmit={async e => {
         e.preventDefault();
         setBusy(true);
@@ -189,7 +212,7 @@ function NotifyMe({ productId }: { productId: string }) {
         setBusy(false);
       }}
     >
-      <p className="text-sm font-medium">Sold out. Tell me when it’s back</p>
+      <p className="text-[15px] font-medium">This one is sold out. Tell me when it’s back</p>
       <div className="flex gap-3 text-sm">
         {(['EMAIL', 'WHATSAPP'] as const).map(c => (
           <label key={c} className="flex items-center gap-1.5">
@@ -202,11 +225,11 @@ function NotifyMe({ productId }: { productId: string }) {
         <input
           required value={value} onChange={e => setValue(e.target.value)} aria-label={channel === 'EMAIL' ? 'Email address' : 'WhatsApp number'}
           type={channel === 'EMAIL' ? 'email' : 'tel'} placeholder={channel === 'EMAIL' ? 'you@email.com' : '077 123 4567'}
-          className="min-w-0 flex-1 border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900"
+          className="min-w-0 flex-1 min-h-[50px] border border-line2 px-4 text-[15px] outline-none focus:border-ink"
         />
-        <button disabled={busy} className="bg-neutral-900 px-4 py-2 text-sm text-white disabled:opacity-50">Notify me</button>
+        <button disabled={busy} className="btn disabled:opacity-50">Notify me</button>
       </div>
-      {msg && <p role="status" className={`text-xs ${msg.ok ? 'text-neutral-600' : 'text-red-600'}`}>{msg.text}</p>}
+      {msg && <p role="status" className={`text-xs ${msg.ok ? 'text-muted' : 'text-danger'}`}>{msg.text}</p>}
     </form>
   );
 }

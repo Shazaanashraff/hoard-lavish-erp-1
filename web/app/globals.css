@@ -22,6 +22,7 @@
   --color-danger: #9A3B23;
   --color-dark: #26231F;
   --font-sans: var(--font-inter), Inter, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
   --font-display: var(--font-inter-tight), 'Inter Tight', Inter, system-ui, sans-serif;
 }
 
@@ -96,31 +97,87 @@
 .rw { -webkit-text-stroke: 1px transparent; animation: rvFill linear both; animation-timeline: --rv; }
 @keyframes rvFill { from { color: transparent; -webkit-text-stroke-color: rgb(21 20 18 / .38); } to { -webkit-text-stroke-color: transparent; } }
 
+/* Small mono labels (NEW COLLECTION, 01, 02 ...). */
+.mono { font-family: var(--font-mono); font-size: 11px; line-height: 16px; letter-spacing: .14em; text-transform: uppercase; font-weight: 400; }
+
+/* Lookbook figures stand up into place as they scroll in. */
+.fig-in { animation: figIn linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+@keyframes figIn { from { opacity: 0; transform: translateY(46px); } to { opacity: 1; transform: none; } }
+
+/* "How buying works" placeholder: the four steps fade through in turn (3s each, 12s loop). */
+.how-step { opacity: 0; animation: howStep 12s ease-in-out infinite; }
+@keyframes howStep { 0% { opacity: 0; transform: translateY(14px); } 4%, 21% { opacity: 1; transform: none; } 25%, 100% { opacity: 0; transform: translateY(-14px); } }
+.how-bar { transform-origin: left; animation: howBar 12s linear infinite; background: rgb(244 240 233 / .25); }
+@keyframes howBar { 0%, 24.9% { background: rgb(244 240 233 / .95); } 25%, 100% { background: rgb(244 240 233 / .25); } }
+
+/* Testimonial cards bob gently on top of the row's drift. */
+.float-card { transform: rotate(var(--rot, 0deg)); animation: bob 5s ease-in-out infinite alternate; }
+@keyframes bob { from { transform: translateY(-7px) rotate(var(--rot, 0deg)); } to { transform: translateY(7px) rotate(var(--rot, 0deg)); } }
+
 /* Endless strips. Hover or touch pauses. */
 .mqw { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
 .mq { display: flex; width: max-content; animation: mq var(--t, 60s) linear infinite; }
 .mq.rev { animation-direction: reverse; }
 .mqw:hover .mq, .mqw:active .mq { animation-play-state: paused; }
+/* vertical testimonial columns: fade at top and bottom, pause on hover */
+.mqv-wrap { height: 560px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent); }
+.mqv { display: flex; flex-direction: column; animation: mqv var(--t, 50s) linear infinite; }
+.mqv.rev { animation-direction: reverse; }
+.mqv-wrap:hover .mqv, .mqv-wrap:active .mqv { animation-play-state: paused; }
+@keyframes mqv { to { transform: translateY(-50%); } }
+@media (min-width: 768px) { .mqv-wrap { height: 680px; } }
 
-/* ---------- loader (first visit to Home in a session; an inline script sets html[data-loader]) ---------- */
+/* ---------- loader (first visit to Home in a session; an inline script sets html[data-loader]) ----------
+ * A light gallery: shirt photos hang in 3D, drift while a counter runs to 100, then the middle photo pushes through
+ * the screen (the rest fly past the camera) and the page opens behind it. About 4.6s in all; timings live in loader.tsx. */
 .ld { display: none; }
-html[data-loader] .ld { display: block; position: fixed; inset: 0; z-index: 60; background: var(--color-ink); color: var(--color-cream); }
+html[data-loader] .ld { display: block; position: fixed; inset: 0; z-index: 60; overflow: hidden; color: var(--color-ink);
+  background: radial-gradient(90% 70% at 50% 45%, #F2EFE9 0%, #E6E2DA 100%); }
 html[data-loader] body { overflow: hidden; }
 /* Hold the hero's entrance until the loader opens. */
 html[data-loader] .w > span, html[data-loader] .in, html[data-loader] .kb { animation-play-state: paused; }
 
-@keyframes ldLine { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes ldDome { from { clip-path: ellipse(70% 0% at 50% 100%); } 25% { clip-path: ellipse(70% 22% at 50% 100%); } to { clip-path: ellipse(160% 170% at 50% 100%); } }
+.ld { --u: 1vw; --v: 1svh; perspective: 1500px; perspective-origin: 50% 46%; }
+@media (max-width: 767px) { .ld { --u: 1.35vw; } }
+.ld-scene { position: absolute; inset: 0; transform-style: preserve-3d; animation: ldDolly 3000ms cubic-bezier(.45,.05,.25,1) both; }
+.ld-p {
+  --w: min(21vw, 30svh); position: absolute; left: 50%; top: 50%; width: var(--w); aspect-ratio: 3 / 4; transform-style: preserve-3d;
+  transform: translate(-50%, -50%) translate3d(calc(var(--x) * var(--u)), calc(var(--y) * var(--v)), var(--z)) rotateY(var(--ry));
+  animation: ldIn 1250ms cubic-bezier(.16,1,.3,1) calc(var(--i) * 95ms) backwards;
+  transition: transform 1050ms cubic-bezier(.7,0,.2,1), opacity 700ms ease;
+}
+@media (max-width: 767px) { .ld-p { --w: min(44vw, 30svh); } }
+.ld-pi { position: relative; width: 100%; height: 100%; overflow: hidden; background: #F6F4EF; border-radius: 3px;
+  box-shadow: 0 30px 60px -20px rgb(21 20 18 / .28), 0 2px 6px rgb(21 20 18 / .08); animation: ldFloat 3600ms ease-in-out calc(var(--i) * -400ms) infinite alternate; }
+.ld-pi img { position: absolute; inset: 7% 4% 5%; width: 92%; height: 88%; object-fit: contain; }
+.ld-pi::after { content: ''; position: absolute; inset: 0; background: var(--color-dark); opacity: 0; transition: opacity 650ms ease 280ms; }
+.ld-p[data-c] .ld-pi { background: #E4E0D6; }
+
+@keyframes ldDolly { from { transform: translate3d(0, 0, -160px) rotateY(5deg); } to { transform: translate3d(0, 0, 150px) rotateY(-3deg); } }
+@keyframes ldIn { from { opacity: 0; transform: translate(-50%, -50%) translate3d(calc(var(--x) * var(--u) * 1.7), calc(var(--y) * var(--v) + 22svh), -1500px) rotateY(calc(var(--ry) * 2.4)); } }
+@keyframes ldFloat { from { transform: translateY(-1.1svh); } to { transform: translateY(1.1svh); } }
+
+/* open: the others fly past the camera, the middle one grows to fill the screen and goes dark like the hero */
+.ld[data-stage='open'] .ld-p:not([data-c]), .ld[data-stage='done'] .ld-p:not([data-c]) {
+  opacity: 0; transform: translate(-50%, -50%) translate3d(calc(var(--x) * var(--u) * 3.1), calc(var(--y) * var(--v) * 2.2), 520px) rotateY(calc(var(--ry) * -1.3));
+}
+.ld[data-stage='open'] .ld-p[data-c], .ld[data-stage='done'] .ld-p[data-c] { transform: translate(-50%, -50%) scale(var(--k, 6)); transition-duration: 1000ms; }
+.ld[data-stage='open'] .ld-p[data-c] .ld-pi, .ld[data-stage='done'] .ld-p[data-c] .ld-pi { animation-play-state: paused; border-radius: 0; }
+.ld[data-stage='open'] .ld-p[data-c] .ld-pi::after, .ld[data-stage='done'] .ld-p[data-c] .ld-pi::after { opacity: 1; }
+.ld[data-stage='done'] { animation: ldGone 520ms ease both; }
 @keyframes ldGone { to { opacity: 0; visibility: hidden; } }
-.ld-line { transform-origin: left; animation: ldLine 1300ms cubic-bezier(.65,0,.35,1) both; }
-.ld-dome { position: absolute; inset: 0; background: radial-gradient(120% 90% at 60% 35%, #3A352F 0%, var(--color-dark) 55%, #171513 100%); clip-path: ellipse(70% 0% at 50% 100%); }
-.ld[data-stage='open'] .ld-dome, .ld[data-stage='done'] .ld-dome { animation: ldDome 1400ms cubic-bezier(.76,0,.24,1) both; }
-.ld[data-stage='open'] .ld-bar, .ld[data-stage='done'] .ld-bar { opacity: 0; transition: opacity 300ms ease; }
-.ld-mark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(1.9); transform-origin: center; white-space: nowrap; transition: left 1200ms cubic-bezier(.76,0,.24,1), top 1200ms cubic-bezier(.76,0,.24,1), transform 1200ms cubic-bezier(.76,0,.24,1); }
-.ld[data-stage='open'] .ld-mark, .ld[data-stage='done'] .ld-mark { left: var(--lx, 20px); top: var(--ly, 32px); transform: translate(0, -50%) scale(1); }
-.ld[data-stage='done'] { animation: ldGone 450ms ease both; }
+
+.ld-meta { position: absolute; inset-inline: 20px; bottom: 28px; display: flex; align-items: flex-end; justify-content: space-between; transition: opacity 350ms ease; }
+@media (min-width: 768px) { .ld-meta { inset-inline: 48px; bottom: 40px; } }
+.ld-meta .count { font-family: var(--font-display); font-size: clamp(54px, 9vw, 132px); font-weight: 500; line-height: .8; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
+.ld[data-stage='open'] .ld-meta, .ld[data-stage='done'] .ld-meta { opacity: 0; }
+
+.ld-mark { position: absolute; z-index: 3; left: 50%; top: 9svh; transform: translate(-50%, -50%) scale(1.25); transform-origin: center; white-space: nowrap;
+  transition: left 1100ms cubic-bezier(.76,0,.24,1), top 1100ms cubic-bezier(.76,0,.24,1), transform 1100ms cubic-bezier(.76,0,.24,1), color 700ms ease 250ms; animation: ldMark 900ms cubic-bezier(.16,1,.3,1) 150ms backwards; }
+@keyframes ldMark { from { opacity: 0; transform: translate(-50%, -30%) scale(1.25); } }
+.ld[data-stage='open'] .ld-mark, .ld[data-stage='done'] .ld-mark { left: var(--lx, 20px); top: var(--ly, 32px); transform: translate(0, -50%) scale(1); color: var(--color-cream); }
 
 @media (prefers-reduced-motion: reduce) {
-  .rv, .rw, .mq, .in, .fade-in, .panel-in, .kb, .w > span, .ld-line, .ld-dome { animation: none !important; }
-  .ld-mark { transition: none !important; }
+  .rv, .rw, .mq, .mqv, .in, .fade-in, .panel-in, .kb, .w > span, .fig-in, .float-card, .how-step { animation: none !important; }
+  .how-step[data-first] { opacity: 1; }
 }

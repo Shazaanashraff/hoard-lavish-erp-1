@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCart } from '@/components/cart';
 import { trackWithAttribution, track } from '@/components/track';
@@ -16,7 +17,10 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
   const cart = useCart();
   const wish = useWishlist();
   const firstInStock = product.variants.find(v => v.stock > 0) ?? product.variants[0];
-  const [color, setColor] = useState(product.colors.length ? firstInStock.color : '');
+  // ?color=Mustard (from the Home outfits) opens that colour when it is in stock.
+  const wanted = useSearchParams().get('color')?.toLowerCase();
+  const wantedColor = product.colors.find(c => c.toLowerCase() === wanted && product.variants.some(v => v.color === c && v.stock > 0));
+  const [color, setColor] = useState(product.colors.length ? (wantedColor ?? firstInStock.color) : '');
   const [size, setSize] = useState('');
   const [added, setAdded] = useState(false);
   const [mediaIndex, setMediaIndex] = useState(0);

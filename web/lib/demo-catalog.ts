@@ -21,9 +21,9 @@ interface Seed {
   /** Admin's custom "only N left" number, to preview that look. */
   urgencyLeft?: number;
   description: string;
-  /** Colour -> Drive file id of that colour's photo. */
+  /** Colour -> that colour's photo (a path or URL). */
   photos?: Record<string, string>;
-  /** Drive ids shown after the colour photo, for every colour (e.g. a size chart). */
+  /** Pictures shown after the colour photo, for every colour (e.g. a size chart). */
   extraPhotos?: string[];
   details?: Record<string, string>;
 }
@@ -33,16 +33,17 @@ const WAIST = ['30', '32', '34', '36'];
 
 /** Shazaan's asset folder (Dec 20): NT shirt photos per colour, a size chart, and a store video. Served from Drive for the preview only. */
 const drive = (id: string, w = 1200) => `https://lh3.googleusercontent.com/d/${id}=w${w}`;
+/** NT shirt photos per colour (cut out) and the size chart: copied into /public/preview so the preview does not depend on Drive. */
 const SHIRT_PHOTOS: Record<string, string> = {
-  Mustard: '1uBiowP9lQMtTD5qgBVQ5BXW1cj4Ba6kF',
-  'Dark olive': '1IV7ZEc8YZnSIVPjn6BGRwzO269Kg8N5L',
-  'Sky blue': '15E8_DFbKCHgQSE_IAqOefW8Ko6e1Epww',
-  Khaki: '1xeB7F42AP4ODN8BLEPY4Zy7drNJNgA3p',
-  Olive: '1UE0aqU1a0WgTXLqWb7FY8HO44lQHUzvu',
-  Black: '1oE-FO4zc2PAf24E_jeWpS1ZX-A9PHiEN',
-  Stone: '1LG7_lmXUheHNnAApBEz7i6JtGzo3uJC-',
+  Mustard: '/preview/shirt-mustard.webp',
+  'Dark olive': '/preview/shirt-dark-olive.webp',
+  'Sky blue': '/preview/shirt-sky-blue.webp',
+  Khaki: '/preview/shirt-khaki.webp',
+  Olive: '/preview/shirt-olive.webp',
+  Black: '/preview/shirt-black.webp',
+  Stone: '/preview/shirt-stone.webp',
 };
-const SHIRT_SIZE_CHART = '1MFUjpi096LFbQxCF2MlIXuNHIbpkg4jL';
+const SHIRT_SIZE_CHART = '/preview/shirt-size-chart.png';
 export const DEMO_HERO_POSTER = drive('1r5dbfb7kFtn46Exc86vLxyqwhMTjM-_Q', 1080);
 
 const SEEDS: Seed[] = [
@@ -91,11 +92,11 @@ function build(seed: Seed, i: number): WebProduct {
     compareAtPrice: seed.compareAt ?? null,
     variants,
     media: [
-      ...Object.entries(seed.photos ?? {}).map(([color, id], n) => ({
-        id: `m-${id}`, color, kind: 'IMAGE' as const, url: drive(id), posterUrl: null, alt: `${seed.title} in ${color.toLowerCase()}`, position: n,
+      ...Object.entries(seed.photos ?? {}).map(([color, url], n) => ({
+        id: `m-${color.toLowerCase().replace(/\s+/g, '-')}`, color, kind: 'IMAGE' as const, url, posterUrl: null, alt: `${seed.title} in ${color.toLowerCase()}`, position: n,
       })),
-      ...(seed.extraPhotos ?? []).map((id, n) => ({
-        id: `x-${id}`, color: null, kind: 'IMAGE' as const, url: drive(id), posterUrl: null, alt: `${seed.title} size chart`, position: 100 + n,
+      ...(seed.extraPhotos ?? []).map((url, n) => ({
+        id: `x-${n}`, color: null, kind: 'IMAGE' as const, url, posterUrl: null, alt: `${seed.title} size chart`, position: 100 + n,
       })),
     ],
     colors: seed.colors,

@@ -94,6 +94,44 @@ disagree, **the code wins**: fix the doc in the same change.
   type and length, plus the public URL → the POS `PUT`s straight to R2 (so no file passes through the store or Supabase).
   Objects are named `hero/<yyyymmdd>-<random>.<ext>` (nothing from the file name). Big photos are shrunk in the POS first
   (2400 px, WebP). Without the `R2_*` variables the route answers 503 and the POS says to paste a link instead.
+- **Home page order** (`web/app/page.tsx`): hero → brand strip → Outfits lookbook → "Our recommendations" (8 in-stock
+  products) → two mirrored offer banners → "How buying works" → floating testimonials → footer. The old Feature, "Most
+  loved" strip, Collections tiles and Gift-card/Pick-up duo were taken off Home (still in git history).
+- **Loader** (`components/loader.tsx` + the `.ld*` CSS): about 4.6 s, drawn in code. A light gallery of shirt photos hangs in
+  3D while a 000→100 counter runs; then the middle photo grows to fill the screen and goes dark, the others fly past, and the
+  name glides into the header logo. Add `?loader` to `/` to replay it in the same session. A film can replace the panels later.
+- **Brand strip** (`components/brand-strip.tsx`): endless strip of brand names. Source: `web_content_blocks` placement
+  `home_strip`, `data = { brands: string[] }`, cleaned by `normalizeBrands` (`web/lib/home-extras-core.ts`, max 12, no
+  duplicates); with none stored it is `["Hoard Lavish"]`. **The POS editor for this is not built yet** (WEB-12).
+- **Outfits lookbook** (`components/lookbook.tsx`, `outfit-figure.tsx`, `web/lib/outfits-core.ts`): standing figures on the
+  page (no cards), numbered 01…, one larger feature figure beside a brand note. `OUTFIT_SEEDS` pairs a shirt (slug + colour)
+  with a pant (slug + colour); `resolveOutfits` keeps only pairs where both are published, the colour exists and is in stock,
+  and a shirt photo exists. Click → side panel with both pieces (colour, size, link to each product page with
+  `?color=`), total, and **Buy complete outfit** (adds both to the bag; needs both sizes). Every seed has a `cutout`
+  (`web/public/models/outfit-o1…o7.webp`): ONE model (the owner's supplied model photo, turned into a full-length base image in Google Flow)
+  dressed in each outfit, so the face and build match across all seven. They are AI-generated preview images (Google Flow,
+  Nano Banana 2: base model + the NT shirt photo as references; each outfit has its own natural pose and slightly different
+  hair). The images are NOT cut out: they are shot on the site cream **#F4F0E9** (`--color-cream`), colour-matched to exactly
+  that, and framed 430×1300 (aspect 860:2600) with the edges faded into the cream, so they sit on any cream surface with
+  no PNG. Every place that shows one must therefore have a `#F4F0E9` background (lookbook, buy panel, home offer banners
+  in `app/page.tsx`); a different panel colour would show the photo as a box. The outfit images are AI likenesses of the
+  supplied photo, so confirm the model agrees to this use. The drawn figure is still the fallback when a seed has no `cutout`.
+  Replace the files with real photography on the same cream (same file names, 430×1300).
+- **Header** (`components/site-header.tsx` → `header-shell.tsx`): slides up out of view while scrolling down (after 96 px, 8 px
+  dead zone) and returns on any scroll up, on keyboard focus, and always near the top; stays while the phone menu is open.
+  Desktop nav is `Shop · Offers · Gift cards`: hovering/focusing **Shop** opens a bubble of every menu category
+  (`collections.showInMenu` with at least one product: name, one-line description, piece count), each linking to
+  `/collections/<slug>` (that collection's product list), plus "Shop everything" → `/collections`. Categories are the
+  store's collections; there is no separate category field. The phone menu lists Shop plus every category.
+- **Offer banners** (`components/offer-banners.tsx`): the first two live offers, picture left/words right, then mirrored.
+  Picture = an outfit figure for now. **How buying works** (`components/how-it-works.tsx`): four steps + a video slot
+  (`NEXT_PUBLIC_HOW_VIDEO_URL`, optional `NEXT_PUBLIC_HOW_POSTER_URL`); without a video it plays a small step animation.
+- **Testimonials** (`components/testimonials.tsx`): a vertical marquee like 21st.dev "Vertical Testimonials Marquee" (columns
+  scroll up/down in opposite directions, fade top and bottom, pause on hover; 2 columns for fewer than 8 quotes, 3 for more;
+  one column on phones). Source: the owner's own quotes (placement `testimonials`, `data = { items: [{ quote, name, place }] }`,
+  `normalizeTestimonials`, max 12), else `GOOGLE_REVIEWS` in `web/lib/home-extras-core.ts`: five real public Google reviews of
+  the shop (Maps listing, 4.7 from 70, copied 2026-12-21; only five are visible without signing in). The header line
+  "Rated 4.7 from 70 reviews on Google" is a typed constant (`GOOGLE_RATING`), so update it when the rating changes.
 - **"Only N left".** `web_product_groups.details.urgencyLeft` (1–99) per website product, set in the Products tab.
   `availabilityLabel()` (catalog-core): sold out always wins; otherwise the number is shown **as typed**; with none the normal
   low-stock rule applies. Shown under the price on the product page (even before a size is chosen, hidden for a size that is
@@ -144,7 +182,7 @@ disagree, **the code wins**: fix the doc in the same change.
 - **Look.** Colours are Tailwind tokens in `web/app/globals.css` (`cream`, `paper`, `ink`, `muted`, `line`, `line2`,
   `surf`, `goldl`, `gold`, `danger`); use them, not raw greys. Buttons: `.btn`, `.btn-line`, `.btn-cream`, `.btn-ghost`.
   The store stays light-only. The Home loader runs once per browser session (inline gate in `layout.tsx` sets
-  `html[data-loader]`, removed after 6 s at worst). Products without photos show `Garment` (tint + line drawing).
+  `html[data-loader]`, removed after 6 s at worst; `/?loader` forces it). Products without photos show `Garment` (tint + line drawing).
 - **Design previews.** `STORE_DEMO=1` with no `SUPABASE_URL` shows the sample catalogue; placing orders is refused.
 
 - `web/` is its own npm project (own lockfile, own tsconfig). The root `tsconfig.json` excludes it;
@@ -174,6 +212,9 @@ disagree, **the code wins**: fix the doc in the same change.
 | Grouping rule (client copy) | Yes | `tests/webGrouping.test.ts` |
 | Price / size order / stock label / product build | Yes | `tests/web/catalog-core.test.ts` |
 | Visit source + last touch | Yes | `tests/web/attribution.test.ts` |
+| Outfit matching (published, colour, stock, photo, one feature) | Yes | `tests/web/outfits-core.test.ts` |
+| Brand strip + testimonial cleaning | Yes | `tests/web/home-extras-core.test.ts` |
+| Loader, lookbook panel, banners (visual) | No (checked by hand in Edge/Chromium) | add to `tests/e2e/` |
 | Analytics roll-up | Yes | `tests/web/track-core.test.ts` |
 | Order RPCs (place, complete, cancel, expiry, oversell, gift card + coupon give-back) | Sandbox SQL run 2026-12-20 + e2e spec (skips without `WEB_E2E_SERVICE_ROLE_KEY`) | `tests/e2e/web-orders.e2e.ts` |
 | Order buttons + error wording | Yes | `tests/website-order-actions.test.ts` |

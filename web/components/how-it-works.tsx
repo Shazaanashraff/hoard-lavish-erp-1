@@ -1,0 +1,58 @@
+import { Garment } from './garment';
+import { Icon } from './icons';
+
+const STEPS = [
+  { t: 'Choose', d: 'Pick pieces or a whole outfit, then your sizes.', icon: 'shirt' },
+  { t: 'Check out', d: 'Add your details and pay online.', icon: 'check' },
+  { t: 'Delivery or pick-up', d: 'Island-wide delivery, or collect from the store in Ethul Kotte. We text you when it is ready.', icon: 'store' },
+  { t: 'Enjoy', d: 'Try it at home. If you have a question, we are a message away.', icon: 'truck' },
+] as const;
+
+/**
+ * "How buying works". The video slot takes a short motion video (`videoUrl`); until it is added the slot plays a small
+ * animation of the four steps, drawn in code, so the page never shows an empty box.
+ */
+export function HowItWorks({ videoUrl, posterUrl }: { videoUrl?: string | null; posterUrl?: string | null }) {
+  return (
+    <section aria-labelledby="how-h" className="page-pad grid gap-10 pb-24 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-center md:gap-16 md:pb-40">
+      <div className="grid gap-8">
+        <div className="grid gap-4">
+          <p className="mono">How buying works</p>
+          <h2 id="how-h" className="font-display text-[34px] font-medium leading-[1.02] tracking-[-0.045em] md:text-[52px]">Four easy steps</h2>
+        </div>
+        <ol className="grid">
+          {STEPS.map((s, i) => (
+            <li key={s.t} className="grid grid-cols-[34px_1fr] gap-3 border-t border-line2 py-4 last:border-b md:grid-cols-[44px_1fr] md:py-5">
+              <span className="mono pt-1 tabular-nums text-muted">{String(i + 1).padStart(2, '0')}</span>
+              <span className="grid gap-1">
+                <span className="text-[17px] font-medium leading-6">{s.t}</span>
+                <span className="text-[15px] leading-6 text-muted">{s.d}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="relative aspect-[4/3] overflow-hidden bg-dark text-cream md:aspect-[16/11]">
+        {videoUrl ? (
+          <video src={videoUrl} poster={posterUrl ?? undefined} autoPlay muted loop playsInline preload="metadata" className="h-full w-full object-cover" />
+        ) : (
+          <>
+            <div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_60%_35%,#3A352F_0%,#26231F_55%,#171513_100%)]" />
+            {STEPS.map((s, i) => (
+              <div key={s.t} aria-hidden {...(i === 0 ? { 'data-first': '' } : {})} className="how-step absolute inset-0 grid place-items-center content-center gap-6" style={{ animationDelay: `${i * 3}s` }}>
+                <div className="grid h-24 w-24 place-items-center rounded-full border border-cream/30 md:h-32 md:w-32">
+                  {s.icon === 'shirt' ? <div className="h-14 w-14 md:h-20 md:w-20"><Garment title="shirt" dark size="100%" /></div> : <Icon name={s.icon === 'check' ? 'arrow' : s.icon} size={44} stroke={1.2} />}
+                </div>
+                <p className="font-display text-[26px] font-medium tracking-[-0.04em] md:text-[40px]">{s.t}</p>
+              </div>
+            ))}
+            <div aria-hidden className="absolute inset-x-5 bottom-5 flex gap-1.5 md:inset-x-8 md:bottom-8">
+              {STEPS.map((s, i) => <span key={s.t} className="how-bar h-px flex-1 bg-cream/25" style={{ animationDelay: `${i * 3}s` }} />)}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

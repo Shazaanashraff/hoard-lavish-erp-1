@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Inter_Tight } from 'next/font/google';
+import { Geist_Mono, Inter, Inter_Tight } from 'next/font/google';
 import { Suspense } from 'react';
 import './globals.css';
 import { CartProvider } from '@/components/cart';
@@ -9,10 +9,11 @@ import { SiteFooter } from '@/components/site-footer';
 import { Loader } from '@/components/loader';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+const mono = Geist_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-geist-mono', display: 'swap' });
 const interTight = Inter_Tight({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-inter-tight', display: 'swap' });
 
-// Decides before first paint whether the Home loader runs (first visit in a session, motion allowed). Fails open after 6s.
-const LOADER_GATE = `try{if(location.pathname==='/'&&!sessionStorage.getItem('hl_seen')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){var d=document.documentElement;d.setAttribute('data-loader','');setTimeout(function(){d.removeAttribute('data-loader')},6000)}}catch(e){}`;
+// Decides before first paint whether the Home loader runs (first visit in a session, or Home with ?loader; motion allowed). Fails open after 6s.
+const LOADER_GATE = `try{if(location.pathname==='/'&&(!sessionStorage.getItem('hl_seen')||/[?&]loader/.test(location.search))&&!matchMedia('(prefers-reduced-motion: reduce)').matches){var d=document.documentElement;d.setAttribute('data-loader','');setTimeout(function(){d.removeAttribute('data-loader')},6000)}}catch(e){}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://hoardlavish.com'),
@@ -29,7 +30,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${inter.variable} ${interTight.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${interTight.variable} ${mono.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LOADER_GATE }} />
       </head>

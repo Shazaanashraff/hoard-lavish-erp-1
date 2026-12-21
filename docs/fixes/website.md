@@ -59,6 +59,22 @@ Severity and category legend lives in [README.md](./README.md).
 - **Impact:** only affects what the POS window can display; scripts, frames and `connect-src` are unchanged apart from `*.r2.cloudflarestorage.com`.
 - **Fix:** if it matters, narrow `img-src`/`media-src` to the R2 public domain and drop "paste a link".
 
+### WEB-12 · P2 · FEATURE · POS editors for the brand strip and testimonials
+- **Problem:** the store reads `home_strip` (brand names) and `testimonials` blocks, but the POS Website section has no tab to edit them yet, so the strip always shows "Hoard Lavish" and live shows no testimonials.
+- **Fix:** add two small tabs like `HeroTab.tsx`, saving through the same `web_content_blocks` path and calling `refreshStoreCache(['catalog','home'])`; the cleaning rules already exist in `web/lib/home-extras-core.ts`.
+
+### WEB-15 · P2 · CONTENT · Google reviews are a typed copy
+- **Problem:** `GOOGLE_REVIEWS` / `GOOGLE_RATING` are copied by hand from Google Maps (only 5 of 70 were visible), so they go stale, and the Maps listing currently reads "Permanently closed" (check the Business Profile). Reviewer names are public on Google but belong to real people.
+- **Fix:** once the POS testimonials editor exists (WEB-12) enter the quotes there (they override the copy), or read them from the Places API with a key.
+
+### WEB-13 · P2 · DESIGN · Home outfits use AI-generated model images
+- **Problem:** the seven lookbook figures are AI-generated (one consistent model, Google Flow) and the trousers/shoes are the AI's idea of the named pant, not photographs of the real stock. They must be replaced with real shoots before launch (same file names in `web/public/models/`). The photos assume a #F4F0E9 surface behind them (a faint lighter patch near the feet can show, 1-3 levels); the shirt photos in the buy panel still show hang tags.
+- **Also:** `OUTFIT_SEEDS` is a fixed list of slugs. On the live shop, outfits only appear for pairs that exist there; a POS picker for outfits is a later step.
+
+### WEB-14 · P2 · TEST · `tests/e2e/`
+- **Problem:** nothing drives the Home outfit panel (add both pieces, product-page links) or the loader through the sandbox. Checked by hand only.
+- **Fix:** add `tests/e2e/web-outfits.e2e.ts` before the next release.
+
 ---
 
 ## Resolved

@@ -6,6 +6,7 @@ import type {
 } from '../../types';
 import type { SupabaseErrorLike } from './shared';
 import { heroToData, normalizeHero, validateHero, type HomeHero } from '../../web/lib/hero-core';
+import { DEFAULT_OFFER_BANNER, normalizeOfferBanner, offerBannerPlacement, offerBannerToData, validateOfferBanner, type OfferBannerData } from '../../web/lib/offer-banner-core';
 import { parseUrgencyLeft } from '../../web/lib/catalog-core';
 
 /** True when the error means the web_* tables / RPCs don't exist on this database yet. */
@@ -268,6 +269,31 @@ export async function saveWebHero(h: HomeHero): Promise<void> {
     .order('sort').limit(1).maybeSingle();
   if (e1) throw e1;
   const row = { placement: 'home_hero', data: heroToData(h), is_active: true, starts_at: null, ends_at: null, updated_at: new Date().toISOString() };
+  const { error } = existing
+    ? await supabase.from('web_content_blocks').update(row).eq('id', existing.id)
+    : await supabase.from('web_content_blocks').insert(row);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Offer banner (what the website shows for an offer besides its name, note and products):
+// web_content_blocks, placement 'offer:<offerId>'. Rules live in web/lib/offer-banner-core.ts.
+// ---------------------------------------------------------------------------------------------
+export async function fetchWebOfferBanner(offerId: string): Promise<OfferBannerData> {
+  const { data, error } = await supabase.from('web_content_blocks').select('data').eq('placement', offerBannerPlacement(offerId))
+    .order('sort').limit(1).maybeSingle();
+  if (error) throw error;
+  return data ? normalizeOfferBanner(data.data) : { ...DEFAULT_OFFER_BANNER };
+}
+
+export async function saveWebOfferBanner(offerId: string, b: OfferBannerData): Promise<void> {
+  const problem = validateOfferBanner(b);
+  if (problem) throw new Error(problem);
+  const placement = offerBannerPlacement(offerId);
+  const { data: existing, error: e1 } = await supabase.from('web_content_blocks').select('id').eq('placement', placement)
+    .order('sort').limit(1).maybeSingle();
+  if (e1) throw e1;
+  const row = { placement, data: offerBannerToData(b), is_active: true, starts_at: null, ends_at: null, updated_at: new Date().toISOString() };
   const { error } = existing
     ? await supabase.from('web_content_blocks').update(row).eq('id', existing.id)
     : await supabase.from('web_content_blocks').insert(row);

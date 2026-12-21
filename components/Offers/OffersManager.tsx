@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { Plus, Edit2, Trash2, Copy, Pause, Play, BarChart3, X, Tag, AlertTriangle, CheckCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, Edit2, Trash2, Copy, Pause, Play, BarChart3, X, Tag, AlertTriangle, CheckCircle, Upload, Globe } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import type { Offer, OfferType, Product } from '../../types';
-import { fetchSalesSummary } from '../../services/supabaseService';
+import { fetchSalesSummary, fetchWebOfferBanner, saveWebOfferBanner, uploadWebMedia, refreshStoreCache, forgetStoreLink } from '../../services/supabaseService';
+import { DEFAULT_OFFER_BANNER, OFFER_CTA_MAX, type OfferBannerData } from '../../web/lib/offer-banner-core';
 import { fmtCurrency } from '../../utils/formatters';
 import { makeUuid } from '../../utils/ids';
 import { OFFER_TYPE_LABELS, describeOffer, getOfferStatus, localDateString, type OfferStatus } from '../../utils/offers';
@@ -103,6 +104,12 @@ const OffersManager: React.FC = () => {
   const [confirmDelete, setConfirmDelete] = useState<Offer | null>(null);
   const [showEnded, setShowEnded] = useState(false);
   const [results, setResults] = useState<Record<string, OfferResults | 'loading' | 'error'>>({});
+  // what the website shows besides name/note/products (picture, button text, show on Home). Own row, saved with the offer.
+  const [banner, setBanner] = useState<OfferBannerData>({ ...DEFAULT_OFFER_BANNER });
+  const [bannerDirty, setBannerDirty] = useState(false);
+  const [bannerBusy, setBannerBusy] = useState<number | null>(null); // upload percent
+  const [bannerNote, setBannerNote] = useState<string | null>(null);
+  const pictureRef = useRef<HTMLInputElement>(null);
 
   const today = localDateString();
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
@@ -116,6 +123,29 @@ const OffersManager: React.FC = () => {
 
   const endedCount = offers.filter(o => getOfferStatus(o, today) === 'ENDED').length;
 
+  const editingId = editing?.id ?? null;
+  const isSaved = !!editing && offers.some(o => o.id === editing.id);
+  useEffect(() => {
+    setBanner({ ...DEFAULT_OFFER_BANNER }); setBannerDirty(false); setBannerBusy(null); setBannerNote(null);
+    if (!editingId || !isSaved) return;
+    let live = true;
+    fetchWebOfferBanner(editingId).then(b => { if (live) setBanner(b); }).catch(() => { /* website not set up: keep the defaults */ });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId]);
+  const setBannerField = (patch: Partial<OfferBannerData>) => { setBanner(b => ({ ...b, ...patch })); setBannerDirty(true); };
+  const uploadPicture = async (file: File | undefined) => {
+    if (pictureRef.current) pictureRef.current.value = '';
+    if (!file) return;
+    setBannerNote(null); setBannerBusy(0);
+    try {
+      const up = await uploadWebMedia(file, 'IMAGE', setBannerBusy);
+      setBannerField({ imageUrl: up.url });
+    } catch (err) {
+      setBannerNote(err instanceof Error && err.message ? err.message : 'The upload failed.');
+    } finally { setBannerBusy(null); }
+  };
+
   const openNew = () => { setEditing(blankOffer()); setFormError(null); };
   const openEdit = (o: Offer) => { setEditing({ ...o }); setFormError(null); };
   const duplicate = (o: Offer) => {
@@ -125,7 +155,7 @@ const OffersManager: React.FC = () => {
     setFormError(null);
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!editing) return;
     const cleaned: Offer = {
       ...editing,
@@ -136,6 +166,18 @@ const OffersManager: React.FC = () => {
     const err = validate(cleaned);
     if (err) { setFormError(err); return; }
     saveOffer(cleaned);
+    if (bannerDirty) {
+      try {
+        await saveWebOfferBanner(cleaned.id, banner);
+        forgetStoreLink();
+        void refreshStoreCache(['catalog', 'offers', 'home']);
+      } catch (e) {
+        setFormError(`The offer is saved, but its website banner could not be saved: ${e instanceof Error ? e.message : 'check the connection'}. Try Save again.`);
+        return;
+      }
+    } else {
+      void refreshStoreCache(['catalog', 'offers', 'home']);
+    }
     setEditing(null);
   };
 
@@ -261,12 +303,12 @@ const OffersManager: React.FC = () => {
             <div className="p-4 overflow-y-auto space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="block text-sm font-bold text-slate-700 mb-1">Name (shown on receipt)</span>
+                  <span className="block text-sm font-bold text-slate-700 mb-1">Name (receipt and website banner headline)</span>
                   <input value={editing.name} onChange={e => set({ name: e.target.value })} placeholder="Denim BOGO"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
                 </label>
                 <label className="block">
-                  <span className="block text-sm font-bold text-slate-700 mb-1">Note (optional)</span>
+                  <span className="block text-sm font-bold text-slate-700 mb-1">Note (website banner text, optional)</span>
                   <input value={editing.description} onChange={e => set({ description: e.target.value })} placeholder="December promo"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
                 </label>
@@ -319,6 +361,41 @@ const OffersManager: React.FC = () => {
                   <ProductVariantPicker products={products} selected={editing.getProductIds} onChange={ids => set({ getProductIds: ids })} categories={categories} brands={brands} />
                 </div>
               )}
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
+                <div className="flex items-center gap-2 font-bold text-slate-700 text-sm"><Globe size={15} /> Website banner</div>
+                <p className="text-xs text-slate-500">
+                  On the website's Home page this offer shows its <strong>name</strong> as the headline, its <strong>note</strong> as the words and the
+                  <strong> products ticked above</strong> as the picture. Add your own picture or change the button below.
+                </p>
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input type="checkbox" checked={banner.show} onChange={e => setBannerField({ show: e.target.checked })} className="h-4 w-4" />
+                  Show this offer on the website Home page
+                </label>
+                <div className="flex items-center gap-3">
+                  <div className="h-16 w-24 flex-none overflow-hidden rounded-md bg-slate-100 grid place-items-center text-[10px] text-slate-400">
+                    {banner.imageUrl ? <img src={banner.imageUrl} alt="" className="h-full w-full object-cover" /> : 'Product photos'}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input ref={pictureRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" onChange={e => void uploadPicture(e.target.files?.[0])} />
+                    <button type="button" disabled={bannerBusy !== null} onClick={() => pictureRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+                      <Upload size={13} /> {bannerBusy !== null ? `Uploading ${bannerBusy}%` : banner.imageUrl ? 'Replace picture' : 'Upload picture'}
+                    </button>
+                    {banner.imageUrl && (
+                      <button type="button" onClick={() => setBannerField({ imageUrl: null })}
+                        className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50">Remove picture</button>
+                    )}
+                  </div>
+                </div>
+                {bannerNote && <p className="text-xs text-red-600">{bannerNote}</p>}
+                <label className="block">
+                  <span className="block text-xs font-medium text-slate-500 mb-1">Button text</span>
+                  <input value={banner.ctaLabel} maxLength={OFFER_CTA_MAX} onChange={e => setBannerField({ ctaLabel: e.target.value })} placeholder="See the offer"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                </label>
+                <p className="text-[11px] text-slate-400">Only offers that run on the website (and are live) appear. The website updates within a minute of saving.</p>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block">
@@ -375,7 +452,7 @@ const OffersManager: React.FC = () => {
 
             <div className="p-4 border-t border-slate-100 flex justify-end gap-2">
               <button onClick={() => setEditing(null)} className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
-              <button onClick={submit} className="px-5 py-2 rounded-lg text-sm font-medium bg-slate-900 text-white hover:bg-slate-800">Save offer</button>
+              <button onClick={() => void submit()} className="px-5 py-2 rounded-lg text-sm font-medium bg-slate-900 text-white hover:bg-slate-800">Save offer</button>
             </div>
           </div>
         </div>

@@ -122,10 +122,11 @@ export const DEMO_COLLECTIONS: WebCollection[] = [
     productIds: ids(['nt-linen-cotton-shirt', 'nt-korean-linen-pant', 'linen-kurta-set']) },
 ];
 
+/** `slugs` stand in for the products ticked on a POS offer. */
 export const DEMO_OFFERS = [
-  { title: 'Any 2 tees', text: 'Rs 6,000 for two heavy tees, any colour' },
-  { title: 'Linen week', text: '15% off every linen shirt until Sunday' },
-  { title: 'Pant + belt', text: 'A free belt with any pant over Rs 5,000' },
+  { title: 'Any 2 tees', text: 'Rs 6,000 for two heavy tees, any colour', slugs: ['heavy-oversized-tee', 'base-short'] },
+  { title: 'Linen week', text: '15% off every linen shirt until Sunday', slugs: ['nt-linen-cotton-shirt', 'linen-kurta-set'] },
+  { title: 'Pant + belt', text: 'A free belt with any pant over Rs 5,000', slugs: ['nt-pant', 'nt-relax-pant', 'hoard-chino'] },
 ];
 
 export function demoVariant(productId: string) {

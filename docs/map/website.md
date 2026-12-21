@@ -117,18 +117,29 @@ disagree, **the code wins**: fix the doc in the same change.
   in `app/page.tsx`); a different panel colour would show the photo as a box. The outfit images are AI likenesses of the
   supplied photo, so confirm the model agrees to this use. The drawn figure is still the fallback when a seed has no `cutout`.
   Replace the files with real photography on the same cream (same file names, 430×1300).
-- **Header** (`components/site-header.tsx` → `header-shell.tsx`): slides up out of view while scrolling down (after 96 px, 8 px
-  dead zone) and returns on any scroll up, on keyboard focus, and always near the top; stays while the phone menu is open.
-  Desktop nav is `Shop · Offers · Gift cards`: hovering/focusing **Shop** opens a bubble of every menu category
-  (`collections.showInMenu` with at least one product: name, one-line description, piece count), each linking to
-  `/collections/<slug>` (that collection's product list), plus "Shop everything" → `/collections`. Categories are the
-  store's collections; there is no separate category field. The phone menu lists Shop plus every category.
-- **Offer banners** (`components/offer-banners.tsx`): the first two live offers, picture left/words right, then mirrored.
-  Picture = an outfit figure for now. **How buying works** (`components/how-it-works.tsx`): four steps + a video slot
+- **Header** (`components/site-header.tsx` → `header-shell.tsx`): the logo (links Home) on the left, then **Products · Bag · Orders**
+  on the right (Orders → `/account`, which lists the signed-in customer's orders; Offers, Gift cards, Search and Track an order live
+  in the footer and the phone menu). It slides up out of view while scrolling down (after 96 px, 8 px dead zone) and returns on any
+  scroll up, on keyboard focus, and always near the top; stays while the phone menu is open. Hovering/focusing **Products** opens a
+  bubble of every menu category (`collections.showInMenu` with at least one product: name, one-line description, piece count), each
+  linking to `/collections/<slug>` (that collection's product list), plus "Shop everything" → `/collections`. Categories are the
+  store's collections; there is no separate category field. The phone menu lists Products, every category, Offers and Gift cards.
+- **Offer banners** (`components/offer-banners.tsx`, built in `app/page.tsx` → `Offers()`): up to three live **web** offers made in the POS
+  (Settings → Offers), mirrored (picture left/words right, then the other way), all on the one cream surface: no divider and no dark panel.
+  Headline = offer **name**, words = offer **note** (else `describeOffer`), chips = the **products ticked on the offer** (each links to
+  its page), button = the stored text, always to `/offers`. Website-only extras are saved with the offer in the POS offer form
+  ("Website banner" box) into `web_content_blocks`, placement `offer:<offerId>`, `data = { show, imageUrl, ctaLabel }`
+  (`web/lib/offer-banner-core.ts`; `fetchWebOfferBanner` / `saveWebOfferBanner` in `services/db/web.ts`; saving refreshes tags
+  `catalog, offers, home`). Picture order: the picture uploaded for the offer → the ticked products' photos → a complete outfit.
+  An uploaded picture fades into the cream on the side that meets the words. `show = false` hides the offer from Home only
+  (it still applies at checkout). No migration: it reuses `web_content_blocks`.
+  **How buying works** (`components/how-it-works.tsx`): four steps + a video slot
   (`NEXT_PUBLIC_HOW_VIDEO_URL`, optional `NEXT_PUBLIC_HOW_POSTER_URL`); without a video it plays a small step animation.
-- **Testimonials** (`components/testimonials.tsx`): a vertical marquee like 21st.dev "Vertical Testimonials Marquee" (columns
-  scroll up/down in opposite directions, fade top and bottom, pause on hover; 2 columns for fewer than 8 quotes, 3 for more;
-  one column on phones). Source: the owner's own quotes (placement `testimonials`, `data = { items: [{ quote, name, place }] }`,
+- **Footer** (`components/site-footer.tsx`): newsletter + link columns on the left; on the right the model sits on a stool, perched on top of
+  the big "Hoard Lavish" wordmark (`web/public/models/footer-stool.webp`, 768×1376, lossless). The photo was shot on the footer's own
+  colour **#151412** (`--color-ink`) and colour-matched, so it has no box: the footer background must stay `#151412`.
+- **Testimonials** (`components/testimonials.tsx`): a vertical marquee like 21st.dev "Vertical Testimonials Marquee" (three
+  columns scroll up/down in opposite directions, staggered, fade top and bottom, pause on hover; one column on phones). Source: the owner's own quotes (placement `testimonials`, `data = { items: [{ quote, name, place }] }`,
   `normalizeTestimonials`, max 12), else `GOOGLE_REVIEWS` in `web/lib/home-extras-core.ts`: five real public Google reviews of
   the shop (Maps listing, 4.7 from 70, copied 2026-12-21; only five are visible without signing in). The header line
   "Rated 4.7 from 70 reviews on Google" is a typed constant (`GOOGLE_RATING`), so update it when the rating changes.

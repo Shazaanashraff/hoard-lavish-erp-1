@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getProducts, getSettings } from '@/lib/catalog';
-import { DEMO_OFFERS, isDemo } from '@/lib/demo-catalog';
+import { DEMO_OFFERS, DEMO_PRODUCTS, isDemo } from '@/lib/demo-catalog';
 import { getHomeBrands, getHomeHero, getTestimonials, type HomeHero } from '@/lib/home-content';
 import { describeOffer } from '@/lib/offers-core';
 import { loadLiveOffers } from '@/lib/store-data';
-import { isDbConfigured } from '@/lib/supabase-server';
+import { OFFER_BANNER_PREFIX, OFFER_STOCK_IMAGES, normalizeOfferBanner, stockImageFor, offerIdFromPlacement, pickHomeOffers, type OfferBannerData } from '@/lib/offer-banner-core';
+import { db, isDbConfigured } from '@/lib/supabase-server';
 import { Garment } from '@/components/garment';
 import { HeroCarousel } from '@/components/hero-carousel';
 import { Arrow } from '@/components/icons';
@@ -133,19 +134,39 @@ async function Outfits() {
   return <Lookbook outfits={outfits} />;
 }
 
-interface OfferRow { title: string; text: string }
+interface OfferRow { id: string; title: string; text: string; ctaLabel: string; imageUrl: string | null; productIds: string[] }
 
+/**
+ * The offers shown on Home: live web offers made in the POS (Settings → Offers) with their own banner extras
+ * (`web_content_blocks`, placement `offer:<id>`: picture, button text, show/hide). Name = headline, description = words,
+ * ticked products = what the banner shows when no picture was uploaded.
+ */
 async function homeOffers(): Promise<OfferRow[]> {
   'use cache';
   cacheTag('catalog', 'offers');
   cacheLife('hours');
-  if (isDemo()) return DEMO_OFFERS;
+  if (isDemo()) {
+    return DEMO_OFFERS.map((o, i) => ({
+      id: `demo-o${i}`, title: o.title, text: o.text, ctaLabel: 'See the offer', imageUrl: null,
+      productIds: DEMO_PRODUCTS.filter(p => o.slugs.includes(p.slug)).flatMap(p => p.variants.map(v => v.productId)),
+    }));
+  }
   if (!isDbConfigured()) return [];
   const settings = await getSettings();
   if (!settings.fulfilmentBranchId) return [];
-  const { offers } = await loadLiveOffers(settings.fulfilmentBranchId);
-  return offers.sort((a, b) => b.priority - a.priority).slice(0, 3)
-    .map(o => ({ title: o.name, text: o.description || describeOffer(o) }));
+  const [{ offers }, blocks] = await Promise.all([
+    loadLiveOffers(settings.fulfilmentBranchId),
+    db().from('web_content_blocks').select('placement, data').like('placement', `${OFFER_BANNER_PREFIX}%`).eq('is_active', true),
+  ]);
+  const banners = new Map<string, OfferBannerData>();
+  for (const r of blocks.data ?? []) {
+    const id = offerIdFromPlacement(String(r.placement));
+    if (id) banners.set(id, normalizeOfferBanner(r.data));
+  }
+  return pickHomeOffers(offers, banners).map(o => ({
+    id: o.id, title: o.name, text: o.description || describeOffer(o),
+    ctaLabel: o.banner.ctaLabel, imageUrl: o.banner.imageUrl, productIds: o.productIds,
+  }));
 }
 
 function SecHead({ title, link, href }: { title: string; link?: string; href?: string }) {
@@ -174,29 +195,28 @@ async function Recommendations() {
 }
 
 /**
- * Two mirrored banners from the live offers. The picture is a complete outfit standing on a tint (until the owner can
- * upload banner pictures); with no outfits it falls back to a product photo, then the line drawing.
+ * Offer banners from the live offers, mirrored, on one calm cream surface (no divider). The picture is the one uploaded for
+ * the offer in the POS, else one of the stock pictures (rail / folded shirts / the model in different poses).
  */
 async function Offers() {
   const [rows, products] = await Promise.all([homeOffers(), getProducts()]);
   if (rows.length === 0) return null;
-  const outfits = resolveOutfits(products);
-  // the model photos are shot on the site cream (#F4F0E9), so the banner panel must be exactly that colour or the photo shows as a box
-  const TINT = ['#F4F0E9', '#F4F0E9'];
-  const banners = rows.slice(0, 2).map((r, i) => {
-    const o = outfits[(i * 3 + 1) % Math.max(outfits.length, 1)];
-    const p = products[i] ?? products[0];
-    const img = p?.media.find(m => m.kind === 'IMAGE');
+  const banners = rows.map((r, i) => {
+    const ids = new Set(r.productIds);
+    const mine = ids.size ? products.filter(p => p.variants.some(v => ids.has(v.productId))) : [];
+    // demo offers: spread the stock pictures in order so the preview shows no-model and model shots alternately
+    const stock = isDemo() ? OFFER_STOCK_IMAGES[(i * 2) % OFFER_STOCK_IMAGES.length]! : stockImageFor(r.id);
+    const visual = r.imageUrl ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={r.imageUrl} alt={r.title} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={stock.src} alt={stock.alt} loading="lazy" className="absolute inset-0 h-full w-full object-contain object-center" />
+    );
     return {
-      ...r,
-      visual: o ? (
-        <div className="absolute inset-0" style={{ background: TINT[i % 2] }}>
-          <div className="absolute inset-y-6 left-1/2 aspect-[860/2600] -translate-x-1/2 md:inset-y-10"><OutfitFigure outfit={o} /></div>
-        </div>
-      ) : img ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={img.url} alt={img.alt || p.title} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-      ) : <Garment title={p?.title ?? 'shirt'} color={p?.colors[0]} size="40%" />,
+      title: r.title, text: r.text, ctaLabel: r.ctaLabel, visual,
+      pictured: !!r.imageUrl,
+      items: mine.slice(0, 4).map(p => ({ slug: p.slug, title: p.title })),
     };
   });
   return <OfferBanners banners={banners} />;

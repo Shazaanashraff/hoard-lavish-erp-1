@@ -13,7 +13,7 @@ export async function SiteFooter() {
   return (
     <footer className="overflow-hidden bg-ink text-cream">
       <div className="grid gap-9 px-5 pb-6 pt-12 md:gap-16 md:px-12 md:pb-7 md:pt-[88px]">
-        <div className="grid gap-9 md:grid-cols-[1.6fr_1fr_1fr_1.2fr] md:gap-12">
+        <div className="grid gap-9 md:min-h-[430px] md:grid-cols-[1.5fr_1fr_1fr_1fr] md:content-start md:gap-10 md:pr-[min(26vw,380px)]">
           <div className="max-w-[420px]">
             <p className="font-display text-[26px] font-medium leading-[1.15] tracking-[-0.03em] md:text-[32px]">New drops, once or twice a month.</p>
             <NewsletterForm />
@@ -48,8 +48,14 @@ export async function SiteFooter() {
             )}
           </div>
         </div>
-        <div aria-hidden className="font-display -mx-1 whitespace-nowrap text-[17vw] font-medium leading-[0.8] tracking-[-0.055em] md:-mx-2.5 md:text-[16.4vw]">
-          Hoard Lavish
+        <div className="relative mt-[250px] md:mt-0">
+          {/* the model perches on top of the wordmark; the photo is shot on the footer's own #151412 so it has no box */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/models/footer-stool.webp" alt="" width={768} height={1376} loading="lazy" decoding="async"
+            className="pointer-events-none absolute bottom-full right-0 -mb-[2.2vw] h-[290px] w-auto md:right-[3vw] md:-mb-[1.4vw] md:h-[min(40vw,560px)]" />
+          <div aria-hidden className="font-display -mx-1 whitespace-nowrap text-[17vw] font-medium leading-[0.8] tracking-[-0.055em] md:-mx-2.5 md:text-[16.4vw]">
+            Hoard Lavish
+          </div>
         </div>
         <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] leading-[18px] text-cream/55">
           <span>Island-wide delivery across Sri Lanka</span>

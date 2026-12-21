@@ -50,8 +50,7 @@ export function HeaderShell({ collections }: { collections: Category[] }) {
 
   const over = home && !scrolled && !open;
   const hidden = away && !open;
-  const nav: NavLink[] = [{ href: '/offers', label: 'Offers' }, { href: '/gift-cards', label: 'Gift cards' }];
-  const mobileNav: NavLink[] = [{ href: '/collections', label: 'Shop' }, ...collections, ...nav];
+  const mobileNav: NavLink[] = [{ href: '/collections', label: 'Products' }, ...collections, { href: '/offers', label: 'Offers' }, { href: '/gift-cards', label: 'Gift cards' }];
   const linkCls = (href: string) =>
     `py-2.5 text-[15px] leading-5 transition-opacity hover:opacity-70 ${path === href ? 'border-b border-current' : ''}`;
   const showShop = () => { if (leave.current) clearTimeout(leave.current); setShop(true); };
@@ -63,11 +62,11 @@ export function HeaderShell({ collections }: { collections: Category[] }) {
         onFocusCapture={() => setAway(false)}
         className={`${home ? 'fixed' : 'sticky'} inset-x-0 top-0 z-40 transition-[transform,background-color,color] duration-300 ${hidden ? '-translate-y-full' : 'translate-y-0'} ${over && !shop ? 'bg-transparent text-cream' : 'bg-cream/95 text-ink backdrop-blur'} ${!over && home ? 'border-b border-line' : ''}`}
       >
-        <div className="flex h-16 items-center gap-1 pl-5 pr-2 md:grid md:h-[88px] md:grid-cols-[1fr_auto_1fr] md:px-12">
+        <div className="flex h-16 items-center gap-1 pl-5 pr-2 md:h-[88px] md:justify-between md:px-12">
           <Link href="/" aria-label="Hoard Lavish home" className="mr-auto" data-logo>
             <Logo className="text-[14px] md:text-[16px]" />
           </Link>
-          <nav aria-label="Shop" className="hidden items-center gap-10 md:flex">
+          <nav aria-label="Main" className="hidden items-center justify-end gap-10 md:flex">
             <div
               className="relative"
               onMouseEnter={showShop}
@@ -76,7 +75,7 @@ export function HeaderShell({ collections }: { collections: Category[] }) {
               onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hideShop(); }}
               onKeyDown={e => { if (e.key === 'Escape') setShop(false); }}
             >
-              <Link href="/collections" aria-haspopup="true" aria-expanded={shop} className={linkCls('/collections')}>Shop</Link>
+              <Link href="/collections" aria-haspopup="true" aria-expanded={shop} className={linkCls('/collections')}>Products</Link>
               {collections.length > 0 && (
                 <div
                   className={`absolute left-1/2 top-full z-50 w-[340px] -translate-x-1/2 pt-3 transition duration-200 ${shop ? 'visible translate-y-0 opacity-100' : 'invisible -translate-y-1 opacity-0'}`}
@@ -104,13 +103,9 @@ export function HeaderShell({ collections }: { collections: Category[] }) {
                 </div>
               )}
             </div>
-            {nav.map(l => <Link key={l.href + l.label} href={l.href} className={linkCls(l.href)}>{l.label}</Link>)}
-          </nav>
-          <div className="hidden items-center justify-end gap-8 md:flex">
-            <Link href="/search" className={linkCls('/search')}>Search</Link>
-            <Link href="/account" className={linkCls('/account')}>Account</Link>
             <BagLink className={linkCls('/bag')} />
-          </div>
+            <Link href="/account" className={linkCls('/account')}>Orders</Link>
+          </nav>
           <div className="flex items-center md:hidden">
             <Link href="/search" aria-label="Search" className="grid h-11 w-11 place-items-center"><Icon name="search" size={20} stroke={1.6} /></Link>
             <BagLink className="px-2 py-3 text-[15px]" />

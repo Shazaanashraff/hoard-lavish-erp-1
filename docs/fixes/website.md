@@ -81,3 +81,12 @@ Severity and category legend lives in [README.md](./README.md).
 
 ### WEB-04 · P2 · OPS · `fn_web_release_expired`
 - Fixed 2026-12-20: migration 025 schedules `hl_web_release_expired` with pg_cron every 5 minutes (live only; verified active), and `fn_web_place_order` also releases expired holds on every order.
+
+## WEB-15 Offer banners: POS-editable (2026-12-22)
+- Done: headline = offer name, words = offer note, ticked products = chips, picture/button/show-on-Home saved per offer
+  (`web_content_blocks`, placement `offer:<id>`). Stock pictures (`web/public/offers/*.webp`, AI-generated, on #F4F0E9) are used until a
+  picture is uploaded.
+- Open: no Playwright e2e for the new "Website banner" box in the POS offer form (needs the sandbox + a signed-in POS); the unit tests cover
+  `offer-banner-core`. The banner row is written on Save of the offer, only when the box was touched; deleting an offer leaves its
+  small banner row behind (harmless, it is ignored because the offer is no longer live).
+- The stock pictures and the footer model are AI likenesses of the owner's model photo: confirm the model's consent, replace with real shoots.

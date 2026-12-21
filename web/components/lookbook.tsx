@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCart } from './cart';
+import { flyToBag } from './bag-motion';
 import { Icon, Arrow } from './icons';
 import { OutfitFigure, PantArt } from './outfit-figure';
 import { swatchFor } from './garment';
@@ -42,11 +43,11 @@ export function Lookbook({ outfits }: { outfits: Outfit[] }) {
         </div>
         {/* feature */}
         {feature && (
-          <div className="relative grid content-start gap-10 md:pl-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,220px)] lg:gap-6 lg:pl-14">
-            <div className="fig-in order-2 lg:order-1">
+          <div className="relative grid content-start gap-10 md:pl-10 lg:pl-14">
+            <div className="fig-in order-2">
               <FigureButton outfit={feature} onOpen={show} big />
             </div>
-            <div className="order-1 grid content-start gap-5 lg:order-2 lg:pt-6">
+            <div className="order-1 grid max-w-[420px] content-start gap-5">
               <p className="mono">The edit</p>
               <h3 className="font-display text-[30px] font-medium leading-[1.05] tracking-[-0.04em] md:text-[34px]">Dressed from one rail</h3>
               <p className="text-[15px] leading-6 text-muted">
@@ -70,16 +71,56 @@ function FigureButton({ outfit, onOpen, big = false }: { outfit: Outfit; onOpen:
       type="button" onClick={e => onOpen(outfit, e.currentTarget)} aria-haspopup="dialog"
       aria-label={`Outfit ${outfit.no}: ${outfit.name}. See the shirt and pant`}
       className="group mx-auto grid w-full justify-items-center gap-4 text-left"
-      style={{ maxWidth: big ? 'min(100%, 360px)' : 'min(100%, 168px)' }}
+      style={{ maxWidth: big ? 'min(100%, 420px)' : 'min(100%, 168px)' }}
     >
-      <span className="block w-full transition-transform duration-500 ease-out will-change-transform group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5">
+      <span className="relative block w-full transition-transform duration-500 ease-out will-change-transform group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5">
         <OutfitFigure outfit={outfit} />
+        {big && <WornTags outfit={outfit} />}
       </span>
       <span className="grid justify-items-center gap-1 text-center">
         <span className="mono tabular-nums">{outfit.no}</span>
         {big && <span className="text-[13px] leading-4 text-muted">{outfit.name}</span>}
       </span>
     </button>
+  );
+}
+
+/**
+ * "What he is wearing": two thin leader lines from the model to a small label each (the shirt on the right of the
+ * chest, the pant on the left of the thigh). Pure decoration on top of the figure's button: the whole figure is the
+ * link, so the labels are not links themselves. The lines draw in as the figure scrolls into view.
+ */
+function WornTags({ outfit }: { outfit: Outfit }) {
+  // dot = where the piece is on the figure (% of the figure box); chip = where the label sits; both in % of the box
+  const tags = [
+    { key: 'shirt', label: 'Shirt', item: outfit.shirt, color: outfit.shirt.color, dot: [66, 33], chip: { top: 13, right: 0 }, end: [73, 17] },
+    { key: 'pant', label: 'Pant', item: outfit.pant, color: outfit.pant.color, dot: [40, 66], chip: { top: 80, left: 0 }, end: [27, 83] },
+  ];
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+        {tags.map(t => (
+          <g key={t.key} className="tag-line">
+            {/* a light halo under the dark line so it reads on dark cloth too */}
+            <line x1={t.dot[0]} y1={t.dot[1]} x2={t.end[0]} y2={t.end[1]} stroke="#F4F0E9" strokeOpacity=".85" strokeWidth="3.2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <line x1={t.dot[0]} y1={t.dot[1]} x2={t.end[0]} y2={t.end[1]} stroke="#151412" strokeOpacity=".75" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          </g>
+        ))}
+      </svg>
+      {tags.map(t => (
+        <span key={t.key}>
+          <span className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cream bg-ink shadow-[0_0_0_3px_rgba(21,20,18,.14)]" style={{ left: `${t.dot[0]}%`, top: `${t.dot[1]}%` }} />
+          <span
+            className="tag-text absolute grid w-[116px] gap-px rounded-xl border border-line bg-paper/95 px-2.5 py-2 text-left shadow-[0_10px_24px_-14px_rgba(20,16,10,.45)]"
+            style={{ ...(t.chip.top !== undefined ? { top: `${t.chip.top}%` } : {}), ...('right' in t.chip ? { right: `${t.chip.right}%` } : { left: `${t.chip.left}%` }), transform: 'translateY(-50%)' }}
+          >
+            <span className="mono !text-[10px] !leading-3 text-muted">{t.label}</span>
+            <span className="line-clamp-2 text-[12px] font-medium leading-[15px] text-ink">{t.item.title}</span>
+            <span className="text-[11px] leading-4 text-muted">{t.color} · {formatLKR(t.item.minPrice)}</span>
+          </span>
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -159,7 +200,14 @@ function OutfitPanel({ outfit, onClose }: { outfit: Outfit; onClose: () => void 
           ) : (
             <button
               type="button" disabled={!!need}
-              onClick={() => { const a = addOne('shirt'); const b = addOne('pant'); if (a && b) setAdded('both'); }}
+              onClick={e => {
+                const a = addOne('shirt'); const b = addOne('pant');
+                if (a && b) {
+                  setAdded('both');
+                  flyToBag(e.currentTarget, { image: outfit.shirtPhoto });
+                  flyToBag(e.currentTarget, { color: swatchFor(pant.color), delay: 160 });
+                }
+              }}
               className="btn w-full"
             >{need ?? 'Buy complete outfit'}</button>
           )}

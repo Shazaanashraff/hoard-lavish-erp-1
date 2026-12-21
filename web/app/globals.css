@@ -26,6 +26,10 @@
   --font-display: var(--font-inter-tight), 'Inter Tight', Inter, system-ui, sans-serif;
 }
 
+/* No page scrollbar: the page still scrolls by wheel, touch, keys and trackpad. */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
+
 @layer base {
   body {
     background: var(--color-cream);
@@ -102,6 +106,11 @@
 
 /* Lookbook figures stand up into place as they scroll in. */
 .fig-in { animation: figIn linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+/* "What he is wearing" tags: the line and dot fade in, then the label. */
+.tag-line { animation: tagLine linear both; animation-timeline: view(); animation-range: entry 35% entry 95%; }
+.tag-text { animation: tagText linear both; animation-timeline: view(); animation-range: entry 70% entry 100%; }
+@keyframes tagLine { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tagText { from { opacity: 0; } to { opacity: 1; } }
 @keyframes figIn { from { opacity: 0; transform: translateY(46px); } to { opacity: 1; transform: none; } }
 
 /* "How buying works" placeholder: the four steps fade through in turn (3s each, 12s loop). */
@@ -114,16 +123,24 @@
 .float-card { transform: rotate(var(--rot, 0deg)); animation: bob 5s ease-in-out infinite alternate; }
 @keyframes bob { from { transform: translateY(-7px) rotate(var(--rot, 0deg)); } to { transform: translateY(7px) rotate(var(--rot, 0deg)); } }
 
-/* Endless strips. Hover or touch pauses. */
+/* Bag: the glyph gulps when an item lands (components/bag-motion.ts), a ring ripples, the count rolls up. */
+.bag-gulp { animation: bagGulp .62s cubic-bezier(.3,1.4,.5,1) both; transform-origin: 50% 90%; }
+@keyframes bagGulp { 0% { transform: scale(1,1); } 22% { transform: scale(1.22,.8); } 48% { transform: scale(.88,1.16) translateY(-2px); } 72% { transform: scale(1.06,.96); } 100% { transform: scale(1,1); } }
+.bag-gulp .bag-handle { animation: bagHandle .62s ease-out both; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes bagHandle { 0%, 100% { transform: translateY(0) scaleY(1); } 35% { transform: translateY(-1.6px) scaleY(1.18); } }
+.bag-ring { animation: bagRing .7s ease-out both; }
+@keyframes bagRing { from { transform: scale(.7); opacity: .55; } to { transform: scale(2.1); opacity: 0; } }
+.bag-count { animation: bagCount .5s cubic-bezier(.2,1.2,.4,1) both; }
+@keyframes bagCount { from { transform: translateY(70%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Endless strips. They keep moving on hover and touch (people read while the pointer rests on them). */
 .mqw { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
 .mq { display: flex; width: max-content; animation: mq var(--t, 60s) linear infinite; }
 .mq.rev { animation-direction: reverse; }
-.mqw:hover .mq, .mqw:active .mq { animation-play-state: paused; }
-/* vertical testimonial columns: fade at top and bottom, pause on hover */
+/* vertical testimonial columns: fade at top and bottom */
 .mqv-wrap { height: 560px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent); }
 .mqv { display: flex; flex-direction: column; animation: mqv var(--t, 50s) linear infinite; }
 .mqv.rev { animation-direction: reverse; }
-.mqv-wrap:hover .mqv, .mqv-wrap:active .mqv { animation-play-state: paused; }
 @keyframes mqv { to { transform: translateY(-50%); } }
 @media (min-width: 768px) { .mqv-wrap { height: 680px; } }
 
@@ -178,6 +195,6 @@ html[data-loader] .w > span, html[data-loader] .in, html[data-loader] .kb { anim
 .ld[data-stage='open'] .ld-mark, .ld[data-stage='done'] .ld-mark { left: var(--lx, 20px); top: var(--ly, 32px); transform: translate(0, -50%) scale(1); color: var(--color-cream); }
 
 @media (prefers-reduced-motion: reduce) {
-  .rv, .rw, .mq, .mqv, .in, .fade-in, .panel-in, .kb, .w > span, .fig-in, .float-card, .how-step { animation: none !important; }
+  .rv, .rw, .mq, .mqv, .in, .fade-in, .panel-in, .kb, .w > span, .fig-in, .tag-line, .tag-text, .float-card, .how-step, .bag-gulp, .bag-ring, .bag-count, .bag-gulp .bag-handle { animation: none !important; }
   .how-step[data-first] { opacity: 1; }
 }

@@ -48,14 +48,14 @@ export async function SiteFooter() {
             )}
           </div>
         </div>
-        <div className="relative mt-[250px] md:mt-0">
-          {/* the model perches on top of the wordmark; the photo is shot on the footer's own #151412 so it has no box */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/models/footer-stool.webp" alt="" width={768} height={1376} loading="lazy" decoding="async"
-            className="pointer-events-none absolute bottom-full right-0 -mb-[2.2vw] h-[290px] w-auto md:right-[3vw] md:-mb-[1.4vw] md:h-[min(40vw,560px)]" />
+        <div className="relative">
           <div aria-hidden className="font-display -mx-1 whitespace-nowrap text-[17vw] font-medium leading-[0.8] tracking-[-0.055em] md:-mx-2.5 md:text-[16.4vw]">
             Hoard Lavish
           </div>
+          {/* the model sits in front of the wordmark (cut out, so the letters show around him). Absolute: it adds no height to the footer. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/models/footer-stool.webp" alt="" width={768} height={1376} loading="lazy" decoding="async"
+            className="pointer-events-none absolute bottom-[-3vw] right-[2vw] h-[230px] w-auto md:bottom-[-1.6vw] md:right-[3vw] md:h-[min(40vw,560px)]" />
         </div>
         <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] leading-[18px] text-cream/55">
           <span>Island-wide delivery across Sri Lanka</span>

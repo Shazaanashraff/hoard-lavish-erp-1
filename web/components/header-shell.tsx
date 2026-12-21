@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { BagLink } from './bag-link';
+import { REVEAL_HEADER } from './bag-motion';
 import { Icon } from './icons';
 import { Logo } from './logo';
 
@@ -47,6 +48,12 @@ export function HeaderShell({ collections }: { collections: Category[] }) {
     return () => { document.documentElement.style.overflow = ''; };
   }, [open]);
   useEffect(() => { if (away) setShop(false); }, [away]);
+  // adding to the bag brings the header back so the item has somewhere to land
+  useEffect(() => {
+    const reveal = () => setAway(false);
+    window.addEventListener(REVEAL_HEADER, reveal);
+    return () => window.removeEventListener(REVEAL_HEADER, reveal);
+  }, []);
 
   const over = home && !scrolled && !open;
   const hidden = away && !open;
@@ -54,13 +61,13 @@ export function HeaderShell({ collections }: { collections: Category[] }) {
   const linkCls = (href: string) =>
     `py-2.5 text-[15px] leading-5 transition-opacity hover:opacity-70 ${path === href ? 'border-b border-current' : ''}`;
   const showShop = () => { if (leave.current) clearTimeout(leave.current); setShop(true); };
-  const hideShop = () => { if (leave.current) clearTimeout(leave.current); leave.current = setTimeout(() => setShop(false), 140); };
+  const hideShop = () => { if (leave.current) clearTimeout(leave.current); leave.current = setTimeout(() => setShop(false), 220); };
 
   return (
     <>
       <header
         onFocusCapture={() => setAway(false)}
-        className={`${home ? 'fixed' : 'sticky'} inset-x-0 top-0 z-40 transition-[transform,background-color,color] duration-300 ${hidden ? '-translate-y-full' : 'translate-y-0'} ${over && !shop ? 'bg-transparent text-cream' : 'bg-cream/95 text-ink backdrop-blur'} ${!over && home ? 'border-b border-line' : ''}`}
+        className={`${home ? 'fixed' : 'sticky'} inset-x-0 top-0 z-40 transition-[transform,background-color,color] duration-[380ms] ease-[cubic-bezier(.22,1,.36,1)] ${hidden ? '-translate-y-full' : 'translate-y-0'} ${over && !shop ? 'bg-transparent text-cream' : 'bg-cream/95 text-ink backdrop-blur'} ${!over && home ? 'border-b border-line' : ''}`}
       >
         <div className="flex h-16 items-center gap-1 pl-5 pr-2 md:h-[88px] md:justify-between md:px-12">
           <Link href="/" aria-label="Hoard Lavish home" className="mr-auto" data-logo>
@@ -78,14 +85,14 @@ export function HeaderShell({ collections }: { collections: Category[] }) {
               <Link href="/collections" aria-haspopup="true" aria-expanded={shop} className={linkCls('/collections')}>Products</Link>
               {collections.length > 0 && (
                 <div
-                  className={`absolute left-1/2 top-full z-50 w-[340px] -translate-x-1/2 pt-3 transition duration-200 ${shop ? 'visible translate-y-0 opacity-100' : 'invisible -translate-y-1 opacity-0'}`}
+                  className={`absolute left-1/2 top-full z-50 w-[340px] -translate-x-1/2 pt-3 will-change-[transform,opacity] ${shop ? 'visible opacity-100 [transition:opacity_.4s_cubic-bezier(.22,1,.36,1),transform_.5s_cubic-bezier(.22,1,.36,1),visibility_0s]' : 'pointer-events-none invisible opacity-0 [transition:opacity_.2s_ease,transform_.24s_ease,visibility_0s_linear_.24s]'}`}
                 >
-                  <div className="relative rounded-[22px] border border-line bg-paper p-2 text-ink shadow-[0_18px_50px_-18px_rgba(20,16,10,0.35)]">
+                  <div className={`relative origin-top rounded-[22px] border border-line bg-paper p-2 text-ink shadow-[0_18px_50px_-18px_rgba(20,16,10,0.35)] [transition:transform_.5s_cubic-bezier(.22,1,.36,1)] ${shop ? 'translate-y-0 scale-100' : '-translate-y-2 scale-[.96]'}`}>
                     <span aria-hidden className="absolute -top-[7px] left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-l border-t border-line bg-paper" />
                     <p className="mono px-4 pb-1 pt-3 !text-muted">Shop by category</p>
                     <ul className="grid">
-                      {collections.map(c => (
-                        <li key={c.href}>
+                      {collections.map((c, i) => (
+                        <li key={c.href} style={{ transitionDelay: shop ? `${70 + i * 40}ms` : '0ms' }} className={`transition-[opacity,transform] duration-[420ms] ease-[cubic-bezier(.22,1,.36,1)] ${shop ? 'translate-y-0 opacity-100' : '-translate-y-1.5 opacity-0'}`}>
                           <Link href={c.href} tabIndex={shop ? 0 : -1} className="group flex items-center justify-between gap-4 rounded-2xl px-4 py-3 transition-colors hover:bg-cream">
                             <span className="grid">
                               <span className="text-[16px] font-medium leading-5">{c.label}</span>

@@ -88,7 +88,10 @@ disagree, **the code wins**: fix the doc in the same change.
   anything unsafe (non-https links, more than 6 slides) and falls back to the built-in banner. One slide = plain banner
   (a video loops); two or more = carousel (images change after `intervalSec`, a video moves on when it ends, a 45 s
   safety timer, paused while the tab is hidden or with reduced-motion; dots, swipe and a Pause button). Old rows with a
-  single `videoUrl`/`posterUrl` still work.
+  single `videoUrl`/`posterUrl` still work. Slide links must be https (or a same-site file like `/preview/hero.mp4`, `isLocalMediaPath`).
+  **Browsers cannot play HEVC**: a phone/Premiere `.mov` (HEVC, e.g. the shop's 2160×3840 banner clip) shows nothing. Upload H.264 MP4
+  (ffmpeg: `-c:v libx264 -pix_fmt yuv420p -movflags +faststart`, ~1080 px wide). The preview catalogue plays `web/public/preview/hero.mp4`
+  (the shop's own clip, 2.4 s, cut before its white "BUY 2 GET 3 FREE" end card) with `hero-poster.webp`.
 - **Banner uploads.** POS → `POST <site_url>/api/media/sign { secret, contentType, size }` (same `revalidate_secret` as
   `/api/revalidate`, constant-time compare) → the store returns a 5-minute presigned R2 `PUT` link that pins the content
   type and length, plus the public URL → the POS `PUT`s straight to R2 (so no file passes through the store or Supabase).
@@ -104,7 +107,7 @@ disagree, **the code wins**: fix the doc in the same change.
   `home_strip`, `data = { brands: string[] }`, cleaned by `normalizeBrands` (`web/lib/home-extras-core.ts`, max 12, no
   duplicates); with none stored it is `["Hoard Lavish"]`. **The POS editor for this is not built yet** (WEB-12).
 - **Outfits lookbook** (`components/lookbook.tsx`, `outfit-figure.tsx`, `web/lib/outfits-core.ts`): standing figures on the
-  page (no cards), numbered 01…, one larger feature figure beside a brand note. `OUTFIT_SEEDS` pairs a shirt (slug + colour)
+  page (no cards), numbered 01…, one larger feature figure under a brand note; the feature figure carries two "what he is wearing" tags (shirt, pant: name, colour, price, with a leader line to the garment; decoration only, the figure is the click target). `OUTFIT_SEEDS` pairs a shirt (slug + colour)
   with a pant (slug + colour); `resolveOutfits` keeps only pairs where both are published, the colour exists and is in stock,
   and a shirt photo exists. Click → side panel with both pieces (colour, size, link to each product page with
   `?color=`), total, and **Buy complete outfit** (adds both to the bag; needs both sizes). Every seed has a `cutout`
@@ -124,22 +127,28 @@ disagree, **the code wins**: fix the doc in the same change.
   bubble of every menu category (`collections.showInMenu` with at least one product: name, one-line description, piece count), each
   linking to `/collections/<slug>` (that collection's product list), plus "Shop everything" → `/collections`. Categories are the
   store's collections; there is no separate category field. The phone menu lists Products, every category, Offers and Gift cards.
+  The bubble eases open (opacity + 0.5 s spring-out lift, items stagger in, visibility flips after the fade on close, 220 ms close delay).
+  **Bag motion** (`components/bag-motion.ts`, `bag-link.tsx`): "Add to bag" (product page, Buy complete outfit) calls `flyToBag(button, {image|color})`:
+  a small picture arcs from the button to the header Bag link (tracks it live, header is told to reappear via `hl:reveal-header`), then
+  `hl:bag-landed` makes the bag glyph squash, its handle lift, a ring ripple, and the count roll up. No library (three.js would add ~170 KB
+  for a 18 px icon); reduced-motion skips the flight.
 - **Offer banners** (`components/offer-banners.tsx`, built in `app/page.tsx` → `Offers()`): up to three live **web** offers made in the POS
   (Settings → Offers), mirrored (picture left/words right, then the other way), all on the one cream surface: no divider and no dark panel.
   Headline = offer **name**, words = offer **note** (else `describeOffer`), chips = the **products ticked on the offer** (each links to
   its page), button = the stored text, always to `/offers`. Website-only extras are saved with the offer in the POS offer form
   ("Website banner" box) into `web_content_blocks`, placement `offer:<offerId>`, `data = { show, imageUrl, ctaLabel }`
   (`web/lib/offer-banner-core.ts`; `fetchWebOfferBanner` / `saveWebOfferBanner` in `services/db/web.ts`; saving refreshes tags
-  `catalog, offers, home`). Picture order: the picture uploaded for the offer → the ticked products' photos → a complete outfit.
+  `catalog, offers, home`). Picture order: the picture uploaded for the offer → one of nine stock pictures (`web/public/offers/*.webp`, AI-generated on the site cream: shirts on a rail, folded shirts, trousers, flat lay, and the model walking/leaning/seated/looking back; `OFFER_STOCK_IMAGES`, one picked per offer id by `stockImageFor`).
   An uploaded picture fades into the cream on the side that meets the words. `show = false` hides the offer from Home only
   (it still applies at checkout). No migration: it reuses `web_content_blocks`.
   **How buying works** (`components/how-it-works.tsx`): four steps + a video slot
   (`NEXT_PUBLIC_HOW_VIDEO_URL`, optional `NEXT_PUBLIC_HOW_POSTER_URL`); without a video it plays a small step animation.
-- **Footer** (`components/site-footer.tsx`): newsletter + link columns on the left; on the right the model sits on a stool, perched on top of
-  the big "Hoard Lavish" wordmark (`web/public/models/footer-stool.webp`, 768×1376, lossless). The photo was shot on the footer's own
-  colour **#151412** (`--color-ink`) and colour-matched, so it has no box: the footer background must stay `#151412`.
+- **Footer** (`components/site-footer.tsx`): newsletter + link columns on the left; on the right the model sits on a stool IN FRONT of the
+  big "Hoard Lavish" wordmark (`web/public/models/footer-stool.webp`, 768×1376, lossless WebP **with alpha**). The image is absolutely
+  positioned, so it adds no height. Upper 58 % keeps its backdrop colour-matched to the footer's **#151412** (`--color-ink`, so the footer
+  background must stay `#151412`); the lower 42 % (legs, stool, shoes) is cut out so the wordmark letters show around him.
 - **Testimonials** (`components/testimonials.tsx`): a vertical marquee like 21st.dev "Vertical Testimonials Marquee" (three
-  columns scroll up/down in opposite directions, staggered, fade top and bottom, pause on hover; one column on phones). Source: the owner's own quotes (placement `testimonials`, `data = { items: [{ quote, name, place }] }`,
+  columns scroll up/down in opposite directions, staggered, fade top and bottom; they keep moving on hover; one column on phones). Source: the owner's own quotes (placement `testimonials`, `data = { items: [{ quote, name, place }] }`,
   `normalizeTestimonials`, max 12), else `GOOGLE_REVIEWS` in `web/lib/home-extras-core.ts`: five real public Google reviews of
   the shop (Maps listing, 4.7 from 70, copied 2026-12-21; only five are visible without signing in). The header line
   "Rated 4.7 from 70 reviews on Google" is a typed constant (`GOOGLE_RATING`), so update it when the rating changes.
@@ -248,3 +257,5 @@ disagree, **the code wins**: fix the doc in the same change.
 - 2026-12-13 uncommitted — initial documentation (groundwork: migration 025, store scaffold, POS Website shell).
 - 2026-12-20 feat/website-and-owner-pwa — store pages, checkout, SMS sign-in, PayHere, POS order lifecycle, Settings editor, new-order alert, held-for-web counts; 025 applied live.
 - 2026-12-20 claude/pensive-pascal-nhjlau — POS-editable home banner (image/video, carousel, R2 upload) and the admin "Only N left" number under products. No migration.
+
+- **No page scrollbar.** `html { scrollbar-width: none }` + `::-webkit-scrollbar { display: none }` in `globals.css`: the page still scrolls (wheel, touch, keys).

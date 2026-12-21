@@ -22,7 +22,11 @@ export async function getHomeHero(): Promise<HomeHero> {
   'use cache';
   cacheTag('catalog', 'home');
   cacheLife('hours');
-  if (isDemo()) return normalizeHero(null, { ...ENV_MEDIA, posterUrl: ENV_MEDIA.posterUrl ?? DEMO_HERO_POSTER });
+  if (isDemo()) {
+    // the shop's own banner clip (HEVC from the phone, re-encoded to H.264 so every browser plays it), trimmed before its white end card
+    if (!ENV_MEDIA.videoUrl) return normalizeHero({ slides: [{ kind: 'VIDEO', url: '/preview/hero.mp4', posterUrl: '/preview/hero-poster.webp' }] }, ENV_MEDIA);
+    return normalizeHero(null, { ...ENV_MEDIA, posterUrl: ENV_MEDIA.posterUrl ?? DEMO_HERO_POSTER });
+  }
   if (!isDbConfigured()) return normalizeHero(null, ENV_MEDIA);
   const { data } = await db().from('web_content_blocks').select('data').eq('placement', 'home_hero').eq('is_active', true)
     .order('sort').limit(1).maybeSingle();

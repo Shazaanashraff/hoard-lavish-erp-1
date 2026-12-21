@@ -90,3 +90,10 @@ Severity and category legend lives in [README.md](./README.md).
   `offer-banner-core`. The banner row is written on Save of the offer, only when the box was touched; deleting an offer leaves its
   small banner row behind (harmless, it is ignored because the offer is no longer live).
 - The stock pictures and the footer model are AI likenesses of the owner's model photo: confirm the model's consent, replace with real shoots.
+
+## WEB-16 Hero video did not show (2026-12-22)
+- Cause: the shop's banner clip is HEVC (2160×3840 phone `.mov`); Chrome/Edge/Firefox mostly cannot decode HEVC, and the demo only used its Drive thumbnail anyway.
+  Fix: H.264 MP4 `public/preview/hero.mp4` (trimmed before the white end card) + `isLocalMediaPath` so same-site slide URLs are accepted.
+- Open: the POS upload accepts any `video/mp4`, so someone can still upload HEVC. Add a check (or a hint in the Home banner tab) before the real clip is uploaded.
+- Open: the loading screen still does not match the reference video (user sending it for a frame-by-frame analysis).
+- The hidden page scrollbar is a deliberate choice (keyboard/wheel scrolling still works); revisit if users on desktop mice report they cannot tell how long the page is.

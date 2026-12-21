@@ -39,6 +39,11 @@ export const DEFAULT_HERO_TEXT = {
   ctaHref: '/collections',
 } as const;
 
+/** A file of this site itself ("/preview/hero.mp4"): same origin, so safe, and what the preview catalogue uses. */
+export function isLocalMediaPath(u: unknown): u is string {
+  return typeof u === 'string' && !u.includes('..') && /^\/(?!\/)[\w./-]{1,200}\.(mp4|webm|webp|jpe?g|png|avif)$/i.test(u.trim());
+}
+
 /** Only https links are allowed for media (mixed content would be blocked anyway), and nothing absurdly long. */
 export function isSafeMediaUrl(u: unknown): u is string {
   if (typeof u !== 'string') return false;
@@ -69,12 +74,12 @@ export function clampInterval(v: unknown): number {
 function cleanSlide(raw: unknown): HeroSlide | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (!isSafeMediaUrl(r.url)) return null;
+  if (!isSafeMediaUrl(r.url) && !isLocalMediaPath(r.url)) return null;
   const kind: HeroSlideKind = r.kind === 'VIDEO' ? 'VIDEO' : 'IMAGE';
   return {
     kind,
     url: (r.url as string).trim(),
-    posterUrl: kind === 'VIDEO' && isSafeMediaUrl(r.posterUrl) ? (r.posterUrl as string).trim() : null,
+    posterUrl: kind === 'VIDEO' && (isSafeMediaUrl(r.posterUrl) || isLocalMediaPath(r.posterUrl)) ? (r.posterUrl as string).trim() : null,
     alt: typeof r.alt === 'string' ? r.alt.trim().slice(0, 200) : '',
   };
 }

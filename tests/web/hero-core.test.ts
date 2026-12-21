@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_HERO_TEXT, HERO_MAX_SLIDES, clampInterval, guessKind, heroToData, isSafeMediaUrl, moveSlide, normalizeHero, safeLink, validateHero,
+  DEFAULT_HERO_TEXT, HERO_MAX_SLIDES, clampInterval, guessKind, heroToData, isLocalMediaPath, isSafeMediaUrl, moveSlide, normalizeHero, safeLink, validateHero,
   type HomeHero,
 } from '../../web/lib/hero-core';
 
@@ -126,5 +126,17 @@ describe('hero: editor helpers', () => {
     expect(moveSlide(list, 0, -1)).toBe(list);
     expect(moveSlide(list, 1, 1)).toBe(list);
     expect(moveSlide(list, 5, -1)).toBe(list);
+  });
+});
+
+describe('hero: same-site media', () => {
+  it('accepts a root-relative media file but nothing else relative', () => {
+    expect(isLocalMediaPath('/preview/hero.mp4')).toBe(true);
+    expect(isLocalMediaPath('/preview/hero-poster.webp')).toBe(true);
+    for (const bad of ['//evil.com/x.mp4', 'preview/hero.mp4', '/a/../../etc/passwd', '/a/../x.mp4', '/x.exe', '/x.mp4?a=b', 'javascript:alert(1)']) expect(isLocalMediaPath(bad)).toBe(false);
+  });
+  it('plays a local video slide with a local poster', () => {
+    const h = normalizeHero({ slides: [{ kind: 'VIDEO', url: '/preview/hero.mp4', posterUrl: '/preview/hero-poster.webp' }] });
+    expect(h.slides).toEqual([{ kind: 'VIDEO', url: '/preview/hero.mp4', posterUrl: '/preview/hero-poster.webp', alt: '' }]);
   });
 });

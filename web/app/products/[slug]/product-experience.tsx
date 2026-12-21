@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCart } from '@/components/cart';
+import { flyToBag } from '@/components/bag-motion';
 import { trackWithAttribution, track } from '@/components/track';
 import { useWishlist } from '@/components/wishlist';
 import { notifyBackInStockAction } from '@/app/actions/engage';
@@ -155,8 +156,9 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
           {!soldOut || needSize ? (
             <button
               disabled={needSize || !variant}
-              onClick={() => {
+              onClick={e => {
                 if (!variant) return;
+                flyToBag(e.currentTarget, { image: shown?.kind === 'IMAGE' ? shown.url : shown?.posterUrl, color: color ? swatchFor(color) : null });
                 cart.add(variant.productId, 1);
                 trackWithAttribution({ t: 'add_to_bag', groupId: product.id });
                 setAdded(true);

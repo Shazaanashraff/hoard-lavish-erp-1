@@ -19,7 +19,7 @@ function Card({ t }: { t: Testimonial }) {
 
 /**
  * Customer quotes above the footer as vertical marquee columns (the 21st.dev "Vertical Testimonials Marquee" idea):
- * three columns scroll up and down in opposite directions, fade at the top and bottom, and pause on hover. One
+ * three columns scroll up and down in opposite directions, fade at the top and bottom, and keep moving on hover. One
  * column on a phone. Reviews come from the POS, or the shop's real Google reviews until the owner adds his own.
  */
 export function Testimonials({ items }: { items: Testimonial[] }) {

@@ -142,7 +142,10 @@ disagree, **the code wins**: fix the doc in the same change.
   An uploaded picture fades into the cream on the side that meets the words. `show = false` hides the offer from Home only
   (it still applies at checkout). No migration: it reuses `web_content_blocks`.
   **How buying works** (`components/how-it-works.tsx`): four steps + a video slot
-  (`NEXT_PUBLIC_HOW_VIDEO_URL`, optional `NEXT_PUBLIC_HOW_POSTER_URL`); without a video it plays a small step animation.
+  (`NEXT_PUBLIC_HOW_VIDEO_URL`, optional `NEXT_PUBLIC_HOW_POSTER_URL`). With neither set it plays `web/public/how/offer-purchase.mp4`
+  (15 s, H.264, 1440×990): a phone buying with an offer (Offers → shirt → size M → Add to bag → bag shows "Offers (Linen week)" →
+  checkout → Place order), made from real 500×940 captures of the design preview. Re-render with `docs/website/how-video/render.py`
+  (Pillow, numpy, ffmpeg, Inter) after the store's look changes; captures live next to it. With no video at all it plays a small step animation.
 - **Footer** (`components/site-footer.tsx`): newsletter + link columns on the left; on the right the model sits on a stool IN FRONT of the
   big "Hoard Lavish" wordmark (`web/public/models/footer-stool.webp`, 768×1376, lossless WebP **with alpha**). The image is absolutely
   positioned, so it adds no height. Upper 58 % keeps its backdrop colour-matched to the footer's **#151412** (`--color-ink`, so the footer
@@ -203,7 +206,8 @@ disagree, **the code wins**: fix the doc in the same change.
   `surf`, `goldl`, `gold`, `danger`); use them, not raw greys. Buttons: `.btn`, `.btn-line`, `.btn-cream`, `.btn-ghost`.
   The store stays light-only. The Home loader runs once per browser session (inline gate in `layout.tsx` sets
   `html[data-loader]`, removed after 6 s at worst; `/?loader` forces it). Products without photos show `Garment` (tint + line drawing).
-- **Design previews.** `STORE_DEMO=1` with no `SUPABASE_URL` shows the sample catalogue; placing orders is refused.
+- **Design previews.** `STORE_DEMO=1` with no `SUPABASE_URL` shows the sample catalogue; placing orders is refused. Sample offers
+  (`DEMO_OFFER_RULES`: Linen week 15 % off, Any 2 tees for Rs 6,000) are listed on `/offers` and priced in the bag and checkout by the real engine.
 
 - `web/` is its own npm project (own lockfile, own tsconfig). The root `tsconfig.json` excludes it;
   its pure modules are unit-tested from the root suite (`tests/web/*`).

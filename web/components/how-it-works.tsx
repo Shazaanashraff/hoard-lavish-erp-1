@@ -9,8 +9,9 @@ const STEPS = [
 ] as const;
 
 /**
- * "How buying works". The video slot takes a short motion video (`videoUrl`); until it is added the slot plays a small
- * animation of the four steps, drawn in code, so the page never shows an empty box.
+ * "How buying works". The video slot plays a short motion video (`videoUrl`): by default the 15 second offer purchase
+ * walkthrough in public/how, made from real store screens (re-render it with docs/website/how-video/render.py).
+ * With no video it falls back to a small animation of the four steps, drawn in code, so the slot is never empty.
  */
 export function HowItWorks({ videoUrl, posterUrl }: { videoUrl?: string | null; posterUrl?: string | null }) {
   return (
@@ -35,7 +36,8 @@ export function HowItWorks({ videoUrl, posterUrl }: { videoUrl?: string | null; 
 
       <div className="relative aspect-[4/3] overflow-hidden bg-dark text-cream md:aspect-[16/11]">
         {videoUrl ? (
-          <video src={videoUrl} poster={posterUrl ?? undefined} autoPlay muted loop playsInline preload="metadata" className="h-full w-full object-cover" />
+          <video src={videoUrl} poster={posterUrl ?? undefined} autoPlay muted loop playsInline preload="metadata" className="h-full w-full object-cover"
+            aria-label="How to buy with an offer: open Offers, pick a shirt, choose a size and add it, see the offer come off in your bag, then check out" />
         ) : (
           <>
             <div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_60%_35%,#3A352F_0%,#26231F_55%,#171513_100%)]" />

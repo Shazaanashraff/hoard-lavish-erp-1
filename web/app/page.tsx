@@ -20,6 +20,10 @@ import { Testimonials } from '@/components/testimonials';
 import { resolveOutfits } from '@/lib/outfits-core';
 import { ProductCard } from './product-card';
 
+/** The 15 second "buy with an offer" motion graphic made from real store screens (docs/website/how-video). */
+const HOW_VIDEO = '/how/offer-purchase.mp4';
+const HOW_POSTER = '/how/offer-purchase-poster.webp';
+
 /** Home, per design board v3: full-screen video hero that melts into the page, then big type and lots of space. */
 export default function Home() {
   return (
@@ -31,7 +35,7 @@ export default function Home() {
       <Suspense fallback={null}><Outfits /></Suspense>
       <Suspense fallback={null}><Recommendations /></Suspense>
       <Suspense fallback={null}><Offers /></Suspense>
-      <HowItWorks videoUrl={process.env.NEXT_PUBLIC_HOW_VIDEO_URL || null} posterUrl={process.env.NEXT_PUBLIC_HOW_POSTER_URL || null} />
+      <HowItWorks videoUrl={process.env.NEXT_PUBLIC_HOW_VIDEO_URL || HOW_VIDEO} posterUrl={process.env.NEXT_PUBLIC_HOW_POSTER_URL || HOW_POSTER} />
       <Suspense fallback={null}><Quotes /></Suspense>
     </>
   );

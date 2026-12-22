@@ -39,7 +39,8 @@ function demoQuote(raw: QuoteInput): Quote & { methods: PaymentMethod[] } {
     const quantity = Math.max(1, Math.min(10, Number(l?.quantity) || 1));
     return [{
       productId: hit.variant.productId, groupId: hit.product.id, slug: hit.product.slug, title: hit.product.title,
-      color: hit.variant.color, size: hit.variant.size, imageUrl: null, unitPrice: hit.variant.price, quantity,
+      color: hit.variant.color, size: hit.variant.size,
+      imageUrl: hit.product.media.find(m => m.kind === 'IMAGE' && m.color === hit.variant.color)?.url ?? null, unitPrice: hit.variant.price, quantity,
       available: hit.variant.stock, issue: hit.variant.stock <= 0 ? ('SOLD_OUT' as const) : null,
     }];
   });

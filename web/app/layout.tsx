@@ -49,8 +49,8 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <Suspense fallback={null}>
             <SiteFooter />
           </Suspense>
-          <BagPanel />
-          <LoyaltyPopup />
+          <Suspense fallback={null}><BagPanel /></Suspense>
+          <Suspense fallback={null}><LoyaltyPopup /></Suspense>
           <AnalyticsTags />
         </CartProvider>
       </body>

@@ -20,9 +20,18 @@ import { Testimonials } from '@/components/testimonials';
 import { resolveOutfits } from '@/lib/outfits-core';
 import { ProductCard } from './product-card';
 
-/** The 15 second "buy with an offer" motion graphic made from real store screens (docs/website/how-video). */
-const HOW_VIDEO = '/how/offer-purchase.mp4';
-const HOW_POSTER = '/how/offer-purchase-poster.webp';
+/** The 15 second "buy with an offer" motion graphic made from real store screens (docs/website/how-video), one cut per screen size. */
+const HOW_VIDEO = {
+  desktop: { src: '/how/offer-purchase-desktop.mp4', poster: '/how/offer-purchase-desktop-poster.webp' },
+  phone: { src: '/how/offer-purchase-phone.mp4', poster: '/how/offer-purchase-phone-poster.webp' },
+};
+/** A video set in the environment (one file for every screen) replaces the built-in pair. */
+function howVideo() {
+  const src = process.env.NEXT_PUBLIC_HOW_VIDEO_URL;
+  if (!src) return HOW_VIDEO;
+  const one = { src, poster: process.env.NEXT_PUBLIC_HOW_POSTER_URL || null };
+  return { desktop: one, phone: one };
+}
 
 /** Home, per design board v3: full-screen video hero that melts into the page, then big type and lots of space. */
 export default function Home() {
@@ -35,7 +44,7 @@ export default function Home() {
       <Suspense fallback={null}><Outfits /></Suspense>
       <Suspense fallback={null}><Recommendations /></Suspense>
       <Suspense fallback={null}><Offers /></Suspense>
-      <HowItWorks videoUrl={process.env.NEXT_PUBLIC_HOW_VIDEO_URL || HOW_VIDEO} posterUrl={process.env.NEXT_PUBLIC_HOW_POSTER_URL || HOW_POSTER} />
+      <HowItWorks video={howVideo()} />
       <Suspense fallback={null}><Quotes /></Suspense>
     </>
   );

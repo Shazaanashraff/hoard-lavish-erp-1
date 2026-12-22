@@ -1,5 +1,6 @@
 import { Garment } from './garment';
 import { Icon } from './icons';
+import { HowVideo, type HowVideoSource } from './how-video';
 
 const STEPS = [
   { t: 'Choose', d: 'Pick pieces or a whole outfit, then your sizes.', icon: 'shirt' },
@@ -9,11 +10,12 @@ const STEPS = [
 ] as const;
 
 /**
- * "How buying works". The video slot plays a short motion video (`videoUrl`): by default the 15 second offer purchase
- * walkthrough in public/how, made from real store screens (re-render it with docs/website/how-video/render.py).
- * With no video it falls back to a small animation of the four steps, drawn in code, so the slot is never empty.
+ * "How buying works". The video slot plays a short motion video in two cuts, `video.desktop` on computers and `video.phone`
+ * on phones: by default the 15 second offer purchase walkthroughs in public/how, made from real store screens (re-render
+ * them with docs/website/how-video/render.py). With no video it falls back to a small animation of the four steps, drawn
+ * in code, so the slot is never empty.
  */
-export function HowItWorks({ videoUrl, posterUrl }: { videoUrl?: string | null; posterUrl?: string | null }) {
+export function HowItWorks({ video }: { video?: { desktop: HowVideoSource; phone: HowVideoSource } | null }) {
   return (
     <section aria-labelledby="how-h" className="page-pad grid gap-10 pb-24 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-center md:gap-16 md:pb-40">
       <div className="grid gap-8">
@@ -34,10 +36,10 @@ export function HowItWorks({ videoUrl, posterUrl }: { videoUrl?: string | null; 
         </ol>
       </div>
 
-      <div className="relative aspect-[4/3] overflow-hidden bg-dark text-cream md:aspect-[16/11]">
-        {videoUrl ? (
-          <video src={videoUrl} poster={posterUrl ?? undefined} autoPlay muted loop playsInline preload="metadata" className="h-full w-full object-cover"
-            aria-label="How to buy with an offer: open Offers, pick a shirt, choose a size and add it, see the offer come off in your bag, then check out" />
+      <div className={`relative overflow-hidden bg-dark text-cream md:aspect-[16/11] ${video ? 'aspect-[4/5]' : 'aspect-[4/3]'}`}>
+        {video ? (
+          <HowVideo desktop={video.desktop} phone={video.phone}
+            label="How to buy with an offer: open Offers, pick a shirt, choose a size and add it, see the offer come off in your bag, then check out" />
         ) : (
           <>
             <div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_60%_35%,#3A352F_0%,#26231F_55%,#171513_100%)]" />

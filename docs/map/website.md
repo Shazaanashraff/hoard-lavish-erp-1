@@ -142,11 +142,14 @@ disagree, **the code wins**: fix the doc in the same change.
   An uploaded picture fades into the cream on the side that meets the words. `show = false` hides the offer from Home only
   (it still applies at checkout). No migration: it reuses `web_content_blocks`.
   **How buying works** (`components/how-it-works.tsx`): four steps + a video slot
-  (`NEXT_PUBLIC_HOW_VIDEO_URL`, optional `NEXT_PUBLIC_HOW_POSTER_URL`). With neither set it plays `web/public/how/offer-purchase.mp4`
-  (15 s, H.264, 1440×990): a phone buying with an offer (Offers → shirt → size M → Add to bag → bag shows "Offers (Linen week)" →
-  checkout → Place order), made from real 500×940 captures of the design preview. Re-render with `docs/website/how-video/render.py`
-  (Pillow, numpy, ffmpeg, Inter) after the store's look changes; captures live next to it. With no video at all it plays a small step animation.
-- **Footer** (`components/site-footer.tsx`): newsletter + link columns on the left; on the right the model sits on a stool IN FRONT of the
+  that plays one of two cuts by screen size (`components/how-video.tsx`, `matchMedia('(min-width: 768px)')`, only the matching file
+  loads): `web/public/how/offer-purchase-desktop.mp4` (1440×990, browser window, mouse clicks) and `offer-purchase-phone.mp4`
+  (1080×1350, phone frame, finger taps; the slot is 4:5 on phones), each 15 s H.264 with a poster. Both show buying with an offer
+  (Offers → shirt → size M → Add to bag → bag shows "Offers (Linen week)" → checkout → Place order), made from real captures of the
+  design preview. Re-render with `docs/website/how-video/render.py phone|desktop|both` (Pillow, numpy, ffmpeg, Inter) after the
+  store's look changes; captures live next to it. `NEXT_PUBLIC_HOW_VIDEO_URL` (+ optional `NEXT_PUBLIC_HOW_POSTER_URL`) replaces both
+  cuts with one file. With no video at all it plays a small step animation.
+- **Footer** (`components/site-footer.tsx`): newsletter + link columns on the left (on phones Shop and Help sit side by side and Visit is one row of links, to keep it low); on the right the model sits on a stool IN FRONT of the
   big "Hoard Lavish" wordmark (`web/public/models/footer-stool.webp`, 768×1376, lossless WebP **with alpha**). The image is absolutely
   positioned, so it adds no height. Upper 58 % keeps its backdrop colour-matched to the footer's **#151412** (`--color-ink`, so the footer
   background must stay `#151412`); the lower 42 % (legs, stool, shoes) is cut out so the wordmark letters show around him.

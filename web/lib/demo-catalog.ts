@@ -1,4 +1,5 @@
 import type { WebCollection, WebProduct } from './types';
+import type { Offer } from './offers-core';
 
 /**
  * Sample catalogue for design previews only. It is used when the store has no database connection AND
@@ -127,6 +128,24 @@ export const DEMO_OFFERS = [
   { title: 'Any 2 tees', text: 'Rs 6,000 for two heavy tees, any colour', slugs: ['heavy-oversized-tee', 'base-short'] },
   { title: 'Linen week', text: '15% off every linen shirt until Sunday', slugs: ['nt-linen-cotton-shirt', 'linen-kurta-set'] },
   { title: 'Pant + belt', text: 'A free belt with any pant over Rs 5,000', slugs: ['nt-pant', 'nt-relax-pant', 'hoard-chino'] },
+];
+
+/** Every variant id (the POS product ids an offer ticks) of the given sample products. */
+const variantIds = (slugs: string[]) => DEMO_PRODUCTS.filter(p => slugs.includes(p.slug)).flatMap(p => p.variants.map(v => v.productId));
+
+const demoOffer = (id: string, name: string, description: string, rule: Partial<Offer>, slugs: string[], priority: number): Offer => ({
+  id, name, description, type: 'PERCENT_OFF', buyQty: 0, getQty: 0, discountPct: 0, amount: 0, bundleQty: 0, bundlePrice: 0,
+  productIds: variantIds(slugs), getProductIds: [], branchIds: null, startDate: '', endDate: '', isPaused: false, priority,
+  createdAt: '', updatedAt: '', deletedAt: null, ...rule,
+});
+
+/**
+ * The sample offers as real offer rules, so the Offers page lists them and the bag and checkout price them with the
+ * same engine as the live store. "Pant + belt" stays a banner only: the sample catalogue has no belt.
+ */
+export const DEMO_OFFER_RULES: Offer[] = [
+  demoOffer('demo-linen', 'Linen week', 'Every linen shirt and kurta set', { type: 'PERCENT_OFF', discountPct: 15 }, ['nt-linen-cotton-shirt', 'linen-kurta-set'], 2),
+  demoOffer('demo-tees', 'Any 2 tees', 'Two heavy tees, any colour', { type: 'BUNDLE_PRICE', bundleQty: 2, bundlePrice: 6000 }, ['heavy-oversized-tee'], 1),
 ];
 
 export function demoVariant(productId: string) {

@@ -3,7 +3,8 @@
 import { buildQuote, availablePaymentMethods, type Quote, type QuoteInput } from '@/lib/orders';
 import { isDbConfigured } from '@/lib/supabase-server';
 import { priceOrder, type PaymentMethod } from '@/lib/checkout-core';
-import { demoVariant, isDemo } from '@/lib/demo-catalog';
+import { DEMO_OFFER_RULES, demoVariant, isDemo } from '@/lib/demo-catalog';
+import { toOfferRule } from '@/lib/offers-core';
 
 const METHODS: PaymentMethod[] = ['COD', 'Online Transfer', 'PayHere', 'Koko', 'MintPay'];
 
@@ -44,7 +45,7 @@ function demoQuote(raw: QuoteInput): Quote & { methods: PaymentMethod[] } {
   });
   const price = priceOrder({
     lines: lines.map(l => ({ productId: l.productId, groupId: l.groupId, quantity: l.quantity, unitPrice: l.unitPrice })),
-    offers: [], coupon: null, fulfilment: raw?.fulfilment === 'PICKUP' ? 'PICKUP' : 'DELIVERY', district: String(raw?.district ?? ''),
+    offers: DEMO_OFFER_RULES.map(toOfferRule), coupon: null, fulfilment: raw?.fulfilment === 'PICKUP' ? 'PICKUP' : 'DELIVERY', district: String(raw?.district ?? ''),
     rates: [{ district: null, fee: 450, freeOver: 15000 }], additions: [], paymentMethod: 'COD', giftCardBalance: 0,
   });
   return {

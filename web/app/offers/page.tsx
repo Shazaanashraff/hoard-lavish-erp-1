@@ -3,17 +3,23 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { getProducts, getSettings } from '@/lib/catalog';
 import { loadLiveOffers } from '@/lib/store-data';
-import { describeOffer } from '@/lib/offers-core';
+import { describeOffer, type Offer } from '@/lib/offers-core';
+import { DEMO_OFFER_RULES, isDemo } from '@/lib/demo-catalog';
 import { isDbConfigured } from '@/lib/supabase-server';
 import { ProductCard } from '../product-card';
 
 export const metadata: Metadata = { title: 'Offers & bundles', description: 'Current offers and bundle deals at Hoard Lavish.' };
 
 async function Offers() {
-  if (!isDbConfigured()) return <p className="text-muted">No offers right now.</p>;
-  const [settings, products] = await Promise.all([getSettings(), getProducts()]);
-  if (!settings.fulfilmentBranchId) return <p className="text-muted">No offers right now.</p>;
-  const { offers } = await loadLiveOffers(settings.fulfilmentBranchId);
+  let offers: Offer[];
+  const products = await getProducts();
+  if (isDemo()) offers = DEMO_OFFER_RULES;
+  else {
+    if (!isDbConfigured()) return <p className="text-muted">No offers right now.</p>;
+    const settings = await getSettings();
+    if (!settings.fulfilmentBranchId) return <p className="text-muted">No offers right now.</p>;
+    ({ offers } = await loadLiveOffers(settings.fulfilmentBranchId));
+  }
 
   // An offer is shown only if it touches something that is actually on the website.
   const byVariant = new Map<string, (typeof products)[number]>();
@@ -33,7 +39,7 @@ async function Offers() {
       {rows.map(({ offer, items }) => (
         <section key={offer.id} aria-labelledby={`o-${offer.id}`}>
           <h2 id={`o-${offer.id}`} className="text-[24px] md:text-[32px]">{offer.name}</h2>
-          <p className="mt-1 text-sm text-muted">{describeOffer(offer)}{offer.description ? ` · ${offer.description}` : ''} · ends {offer.endDate}</p>
+          <p className="mt-1 text-sm text-muted">{describeOffer(offer)}{offer.description ? ` · ${offer.description}` : ''}{offer.endDate ? ` · ends ${offer.endDate}` : ''}</p>
           <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">{items.map(p => <ProductCard key={p.id} product={p} />)}</div>
         </section>
       ))}

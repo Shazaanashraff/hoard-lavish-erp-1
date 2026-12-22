@@ -39,6 +39,13 @@ disagree, **the code wins**: fix the doc in the same change.
 | `web/app/globals.css`, `web/components/{header-shell,site-footer,loader,garment,logo,icons}.tsx`, `web/app/page.tsx` | Store look (design board v3): colour tokens, Inter Tight / Inter, pill buttons, Home hero + loader, photo placeholders |
 | `web/lib/home-content.ts` | Home hero text/video: `web_content_blocks` placement `home_hero` (read-only), else defaults / `NEXT_PUBLIC_HERO_VIDEO_URL` |
 | `web/lib/demo-catalog.ts` | Sample catalogue for design previews: used only when `STORE_DEMO=1` and no Supabase keys are set |
+| `web/components/bag-panel.tsx` | Slide-in bag (decision E2): opens on the header Bag link and 420 ms after an item lands |
+| `web/lib/filter-core.ts`, `web/app/collections/collection-view.tsx` | Collection filters (E6): size, colour, price band, in stock |
+| `web/components/recently-viewed.tsx` | "Recently viewed" row on product pages (E14), kept in the browser only |
+| `web/components/loyalty-popup.tsx` | One-time loyalty pop-up (E7b): SMS code sign-in, then shows points |
+| `web/components/analytics-tags.tsx` | GA4 + Clarity, loaded only when `NEXT_PUBLIC_GA4_ID` / `NEXT_PUBLIC_CLARITY_ID` are set |
+| `web/scripts/scan-flow.mjs`, `web/lib/flow-manifest.json` | Preview-only product photos dropped into `web/public/flow/` (prompts: `docs/website/google-flow-prompts.md`) |
+| `web/app/{icon,apple-icon,opengraph-image,twitter-image}.png`, `favicon.ico` | Brand icon ("HL") and link-share picture |
 
 ## How it works
 
@@ -149,6 +156,21 @@ disagree, **the code wins**: fix the doc in the same change.
   design preview. Re-render with `docs/website/how-video/render.py phone|desktop|both` (Pillow, numpy, ffmpeg, Inter) after the
   store's look changes; captures live next to it. `NEXT_PUBLIC_HOW_VIDEO_URL` (+ optional `NEXT_PUBLIC_HOW_POSTER_URL`) replaces both
   cuts with one file. With no video at all it plays a small step animation.
+- **Slide-in bag** (`components/bag-panel.tsx`): a plain click on the header Bag link calls `openBag()` (event `hl:open-bag`) instead of
+  going to /bag; modifier-clicks and the /bag and /checkout pages keep the normal link. It also opens 420 ms after `hl:bag-landed`, so
+  the fly-to-bag motion finishes first. Lines come from `useQuote` (pick-up, cash) so offer savings show; delivery is left to checkout.
+  Closes on route change, ESC or the backdrop, locks page scroll, never shows on /bag or /checkout.
+- **Collection filters** (`lib/filter-core.ts`, pure; UI in `collection-view.tsx`): sizes in wearing order (S…XXL, then waist numbers),
+  colours by how often they appear, only the price bands in use (under 4,000 / 4–6 / 6–8 / 8,000+). Size, colour and "in stock"
+  must all hold on the SAME variant. Works on whatever products the page already loaded; no server call.
+- **Recently viewed** (`components/recently-viewed.tsx`): localStorage `hl_recent_v1`, last 8 products, the product page shows up to 4 others.
+- **Loyalty pop-up** (`components/loyalty-popup.tsx`): once per browser (`hl_loyalty_seen_v1`), 12 s after the first scroll past
+  200 px; never on /checkout, /order, /account, /bag or for a signed-in customer (`loyaltyAction` in `app/actions/account.ts`). Phone →
+  SMS code (same actions as /account) → points. Needs text.lk keys to send codes.
+- **Analytics tags** (`components/analytics-tags.tsx`): GA4 and Clarity scripts only when their public ids are set and look valid.
+- **Preview photos** (`lib/demo-catalog.ts` → `photosFor`): in demo mode a colour without a supplied photo uses
+  `public/flow/products/<slug>-<colour>.webp` if present (listed in `lib/flow-manifest.json` by `npm run flow:scan`, which `npm run build`
+  runs first), else the drawn placeholder. The live store ignores this folder: photos come from the POS.
 - **Footer** (`components/site-footer.tsx`): newsletter + link columns on the left (on phones Shop and Help sit side by side and Visit is one row of links, to keep it low); on the right the model sits on a stool IN FRONT of the
   big "Hoard Lavish" wordmark (`web/public/models/footer-stool.webp`, 768×1376, lossless WebP **with alpha**). The image is absolutely
   positioned, so it adds no height. Upper 58 % keeps its backdrop colour-matched to the footer's **#151412** (`--color-ink`, so the footer
@@ -242,6 +264,8 @@ disagree, **the code wins**: fix the doc in the same change.
 | Outfit matching (published, colour, stock, photo, one feature) | Yes | `tests/web/outfits-core.test.ts` |
 | Brand strip + testimonial cleaning | Yes | `tests/web/home-extras-core.test.ts` |
 | Loader, lookbook panel, banners (visual) | No (checked by hand in Edge/Chromium) | add to `tests/e2e/` |
+| Collection filters (size/colour/price/in-stock on one variant) | Yes | `tests/web/filter-core.test.ts` |
+| Slide-in bag, loyalty pop-up, recently viewed (visual) | Checked by hand in Chromium 2026-12-22, no spec | — |
 | Analytics roll-up | Yes | `tests/web/track-core.test.ts` |
 | Order RPCs (place, complete, cancel, expiry, oversell, gift card + coupon give-back) | Sandbox SQL run 2026-12-20 + e2e spec (skips without `WEB_E2E_SERVICE_ROLE_KEY`) | `tests/e2e/web-orders.e2e.ts` |
 | Order buttons + error wording | Yes | `tests/website-order-actions.test.ts` |
@@ -263,6 +287,7 @@ disagree, **the code wins**: fix the doc in the same change.
 
 - 2026-12-13 uncommitted — initial documentation (groundwork: migration 025, store scaffold, POS Website shell).
 - 2026-12-20 feat/website-and-owner-pwa — store pages, checkout, SMS sign-in, PayHere, POS order lifecycle, Settings editor, new-order alert, held-for-web counts; 025 applied live.
+- 2026-12-22 feat/offer-motion — slide-in bag, collection filters, recently viewed, loyalty pop-up, GA4/Clarity tags, brand icon + share picture, preview-only Flow photos, build runs `flow:scan`. No migration.
 - 2026-12-20 claude/pensive-pascal-nhjlau — POS-editable home banner (image/video, carousel, R2 upload) and the admin "Only N left" number under products. No migration.
 
 - **No page scrollbar.** `html { scrollbar-width: none }` + `::-webkit-scrollbar { display: none }` in `globals.css`: the page still scrolls (wheel, touch, keys).

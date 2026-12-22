@@ -1,5 +1,6 @@
 import type { WebCollection, WebProduct } from './types';
 import type { Offer } from './offers-core';
+import FLOW from './flow-manifest.json';
 
 /**
  * Sample catalogue for design previews only. It is used when the store has no database connection AND
@@ -32,8 +33,6 @@ interface Seed {
 const SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 const WAIST = ['30', '32', '34', '36'];
 
-/** Shazaan's asset folder (Dec 20): NT shirt photos per colour, a size chart, and a store video. Served from Drive for the preview only. */
-const drive = (id: string, w = 1200) => `https://lh3.googleusercontent.com/d/${id}=w${w}`;
 /** NT shirt photos per colour (cut out) and the size chart: copied into /public/preview so the preview does not depend on Drive. */
 const SHIRT_PHOTOS: Record<string, string> = {
   Mustard: '/preview/shirt-mustard.webp',
@@ -45,7 +44,7 @@ const SHIRT_PHOTOS: Record<string, string> = {
   Stone: '/preview/shirt-stone.webp',
 };
 const SHIRT_SIZE_CHART = '/preview/shirt-size-chart.png';
-export const DEMO_HERO_POSTER = drive('1r5dbfb7kFtn46Exc86vLxyqwhMTjM-_Q', 1080);
+export const DEMO_HERO_POSTER = '/preview/hero-poster.webp';
 
 const SEEDS: Seed[] = [
   { slug: 'nt-linen-cotton-shirt', title: 'NT linen-cotton shirt', price: 5950, colors: Object.keys(SHIRT_PHOTOS), sizes: ['M', 'L', 'XL', 'XXL'], stock: 6,
@@ -72,6 +71,21 @@ const SEEDS: Seed[] = [
     description: 'A clean short with an elastic back and a 7 inch leg. Back soon.' },
 ];
 
+const flow = FLOW as Record<string, string>;
+const colourKey = (c: string) => c.toLowerCase().trim().replace(/\s+/g, '-');
+/**
+ * Each colour's photo: the supplied one, else a Google Flow picture dropped into public/flow/products as
+ * `<slug>-<colour>.webp` (see docs/website/google-flow-prompts.md), else none (the card draws its neat placeholder).
+ */
+function photosFor(seed: Seed): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const c of seed.colors) {
+    const url = seed.photos?.[c] ?? flow[`products/${seed.slug}-${colourKey(c)}`];
+    if (url) out[c] = url;
+  }
+  return out;
+}
+
 function build(seed: Seed, i: number): WebProduct {
   const variants = seed.colors.flatMap(color => seed.sizes.map(size => ({
     productId: `demo-${seed.slug}-${color}-${size}`.toLowerCase(),
@@ -93,7 +107,7 @@ function build(seed: Seed, i: number): WebProduct {
     compareAtPrice: seed.compareAt ?? null,
     variants,
     media: [
-      ...Object.entries(seed.photos ?? {}).map(([color, url], n) => ({
+      ...Object.entries(photosFor(seed)).map(([color, url], n) => ({
         id: `m-${color.toLowerCase().replace(/\s+/g, '-')}`, color, kind: 'IMAGE' as const, url, posterUrl: null, alt: `${seed.title} in ${color.toLowerCase()}`, position: n,
       })),
       ...(seed.extraPhotos ?? []).map((url, n) => ({

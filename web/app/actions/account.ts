@@ -105,3 +105,11 @@ export async function lookupOrderAction(rawNumber: string, rawPhone: string): Pr
   await grantOrderAccess(full);
   return { ok: true };
 }
+
+/** For the loyalty pop-up: is this browser signed in, and how many points does the customer have? */
+export async function loyaltyAction(): Promise<{ connected: boolean; signedIn: boolean; points: number; name: string }> {
+  if (!isDbConfigured()) return { connected: false, signedIn: false, points: 0, name: '' };
+  const { getSessionCustomer } = await import('@/lib/session');
+  const me = await getSessionCustomer();
+  return { connected: true, signedIn: !!me, points: me?.loyaltyPoints ?? 0, name: me?.name?.split(' ')[0] ?? '' };
+}

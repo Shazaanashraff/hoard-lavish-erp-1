@@ -6,13 +6,14 @@ import { formatLKR } from '@/lib/money';
 import { getSessionCustomer } from '@/lib/session';
 import { db, isDbConfigured } from '@/lib/supabase-server';
 import { SignInForm } from './sign-in-form';
+import { isDemo } from '@/lib/demo-catalog';
 import { SignOutButton } from './sign-out-button';
 
 export const metadata: Metadata = { title: 'Your account', robots: { index: false } };
 
 async function Account() {
-  if (!isDbConfigured()) return <p className="text-muted">The shop isn’t connected yet.</p>;
-  const me = await getSessionCustomer();
+  if (!isDbConfigured() && !isDemo()) return <p className="text-muted">The shop isn’t connected yet.</p>;
+  const me = isDemo() ? null : await getSessionCustomer();
   if (!me) {
     return (
       <div>

@@ -3,7 +3,10 @@ import { Geist_Mono, Inter, Inter_Tight } from 'next/font/google';
 import { Suspense } from 'react';
 import './globals.css';
 import { CartProvider } from '@/components/cart';
+import { BagPanel } from '@/components/bag-panel';
+import { LoyaltyPopup } from '@/components/loyalty-popup';
 import { Tracker } from '@/components/track';
+import { AnalyticsTags } from '@/components/analytics-tags';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { Loader } from '@/components/loader';
@@ -46,6 +49,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <Suspense fallback={null}>
             <SiteFooter />
           </Suspense>
+          <BagPanel />
+          <LoyaltyPopup />
+          <AnalyticsTags />
         </CartProvider>
       </body>
     </html>

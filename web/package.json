@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/scan-flow.mjs && next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "flow:scan": "node scripts/scan-flow.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",

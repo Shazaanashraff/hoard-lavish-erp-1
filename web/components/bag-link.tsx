@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { useCart } from './cart';
 import { BAG_LANDED } from './bag-motion';
+import { openBag } from './bag-panel';
+import { usePathname } from 'next/navigation';
 
 /**
  * Header "Bag" link with a small bag glyph. When an item lands (see bag-motion.ts) the glyph gulps: it squashes, the
@@ -17,9 +19,15 @@ export function BagLink({ className = '' }: { className?: string }) {
     window.addEventListener(BAG_LANDED, on);
     return () => window.removeEventListener(BAG_LANDED, on);
   }, []);
+  const path = usePathname();
   const n = ready ? count : 0;
+  // A plain click opens the slide-in bag; a new-tab click, or a click on the bag or checkout page, follows the link.
+  const onClick = (e: MouseEvent) => {
+    if (path === '/bag' || path === '/checkout' || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault(); openBag();
+  };
   return (
-    <Link href="/bag" data-bag-target aria-label={`Shopping bag${n ? `, ${n} items` : ''}`} className={`inline-flex items-center gap-1.5 ${className}`}>
+    <Link href="/bag" onClick={onClick} data-bag-target aria-label={`Shopping bag${n ? `, ${n} items` : ''}`} className={`inline-flex items-center gap-1.5 ${className}`}>
       <span key={`g${tick}`} className={`relative inline-grid h-[18px] w-[18px] place-items-center ${tick ? 'bag-gulp' : ''}`} aria-hidden>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path className="bag-handle" d="M8.5 8V6.5a3.5 3.5 0 0 1 7 0V8" />

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getProductBySlug, getProducts, getSettings } from '@/lib/catalog';
 import { ProductExperience } from './product-experience';
+import { RecentlyViewed } from '@/components/recently-viewed';
 import { ProductCard } from '../../product-card';
 
 export async function generateStaticParams() {
@@ -41,6 +42,10 @@ async function ProductDetail({ slug }: { slug: string }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <ProductExperience product={product} lowStockThreshold={settings.lowStockThreshold} />
       <MoreLikeThis current={product.id} />
+      <RecentlyViewed current={{
+        slug: product.slug, title: product.title, color: product.colors[0] ?? '',
+        image: product.media.find(m => m.kind === 'IMAGE')?.url ?? null,
+      }} />
     </>
   );
 }

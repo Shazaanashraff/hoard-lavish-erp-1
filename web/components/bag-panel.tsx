@@ -54,11 +54,11 @@ export function BagPanel() {
   const p = quote?.price;
 
   return (
-    <div aria-hidden={!visible} className={`fixed inset-0 z-[80] ${visible ? '' : 'pointer-events-none'}`}>
+    <div aria-hidden={!visible} className={`fixed inset-0 z-[80] transition-[visibility] ${visible ? '' : 'pointer-events-none invisible delay-500'}`}>
       <div onClick={() => setOpen(false)} className={`absolute inset-0 bg-ink/40 transition-opacity duration-300 ${visible ? 'opacity-100' : 'opacity-0'}`} />
       <aside
         role="dialog" aria-modal="true" aria-label="Your bag"
-        className={`absolute inset-y-0 right-0 flex w-[min(440px,100vw)] flex-col bg-cream shadow-[0_0_60px_-20px_rgba(20,16,10,.5)] transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] ${visible ? 'translate-x-0' : 'translate-x-full'}`}
+        className={`absolute inset-y-0 right-0 flex w-[min(440px,100vw)] flex-col bg-cream transition-[transform,box-shadow] duration-500 ease-[cubic-bezier(.2,.8,.2,1)] ${visible ? 'translate-x-0 shadow-[0_0_60px_-20px_rgba(20,16,10,.5)]' : 'translate-x-full shadow-none'}`}
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-4 md:px-7 md:py-5">
           <p className="font-display text-[22px] font-medium tracking-[-0.03em]">Your bag{cart.count ? ` (${cart.count})` : ''}</p>

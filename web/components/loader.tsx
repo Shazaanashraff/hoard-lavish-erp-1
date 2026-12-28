@@ -39,6 +39,7 @@ const clamp = (p: number) => Math.max(0, Math.min(1, p));
 export function Loader() {
   const ref = useRef<HTMLDivElement>(null);
   const scene = useRef<HTMLDivElement>(null);
+  const pScene = useRef<HTMLDivElement>(null);
   const count = useRef<HTMLSpanElement>(null);
   const segs = useRef<(HTMLDivElement | null)[]>([]);
   const posts = useRef<(HTMLDivElement | null)[]>([]);
@@ -114,6 +115,7 @@ export function Loader() {
       const cam = walk * g.stop + enter * (P - 90);
       const tf = `translateZ(${cam}px)`;
       if (scene.current) scene.current.style.transform = tf;
+      if (pScene.current) pScene.current.style.transform = tf;
       if (fgScene.current) fgScene.current.style.transform = tf;
       const op = clamp((t - T.open) / T.openFor);
       if (leaf.current) leaf.current.style.transform = `rotateY(${back(op) * 74}deg)`;
@@ -170,6 +172,14 @@ export function Loader() {
         {Array.from({ length: 2 * M }, (_, i) => (
           <div key={i} ref={n => { segs.current[i] = n; }} className="ld-seg" />
         ))}
+        <div ref={end} className="ld-end">
+          <div className="ld-sign"><Logo className="text-[10px] md:text-[12px]" /></div>
+          <div className="ld-frame">
+          </div>
+        </div>
+      </div>
+      {/* posters get a 3D scene of their own, drawn over the walls, so the browser never has to sort them against the wall lines */}
+      <div ref={pScene} className="ld-scene">
         {Array.from({ length: 2 * M }, (_, i) => {
           const side = i < M ? 'l' : 'r', j = i % M;
           const src = j > 0 ? PHOTOS[(side === 'l' ? 0 : half) + j - 1] : undefined;
@@ -181,11 +191,6 @@ export function Loader() {
             </div>
           );
         })}
-        <div ref={end} className="ld-end">
-          <div className="ld-sign"><Logo className="text-[10px] md:text-[12px]" /></div>
-          <div className="ld-frame">
-          </div>
-        </div>
       </div>
       <div className="ld-top">
         <span className="mono">Shirts · Pants · Linen</span>

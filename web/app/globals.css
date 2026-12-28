@@ -166,11 +166,12 @@ html[data-loader] .w > span, html[data-loader] .in, html[data-loader] .kb { anim
 @media (min-width: 768px) { .ld-top { inset-inline: 48px; top: 30px; } }
 @media (max-width: 767px) { .ld-top > span.mono { display: none; } .ld-top { justify-content: center; } }
 
-.ld-mid { position: absolute; left: 50%; top: 50%; z-index: 200; transform: translate(-50%, -50%); display: flex; flex-direction: column;
+.ld-mid { position: absolute; left: 50%; top: 50%; z-index: 200; isolation: isolate; transform: translate(-50%, -50%); display: flex; flex-direction: column;
   align-items: center; gap: 10px; text-align: center; animation: ldMidIn 900ms cubic-bezier(.16,1,.3,1) 200ms backwards; transition: opacity 250ms ease; }
 .ld-mid .count { font-family: var(--font-display); font-size: clamp(56px, 8vw, 120px); font-weight: 500; line-height: .85;
   letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
-.ld-mid .mono { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-muted); }
+.ld-mid .mono { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-muted);
+  background: var(--color-cream); padding: 4px 8px; }
 @keyframes ldUp { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes ldMidIn { from { opacity: 0; transform: translate(-50%, calc(-50% + 14px)); } }
 

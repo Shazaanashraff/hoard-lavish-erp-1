@@ -43,6 +43,7 @@ disagree, **the code wins**: fix the doc in the same change.
 | `web/lib/filter-core.ts`, `web/app/collections/collection-view.tsx` | Collection filters (E6): size, colour, price band, in stock |
 | `web/components/recently-viewed.tsx` | "Recently viewed" row on product pages (E14), kept in the browser only |
 | `web/components/loyalty-popup.tsx` | One-time loyalty pop-up (E7b): SMS code sign-in, then shows points |
+| `web/lib/receipt-email.ts` | Order receipt email through Resend (`RESEND_API_KEY`, `RESEND_FROM`): cash/transfer orders on placement, PayHere on paid; Idempotency-Key per order |
 | `web/components/analytics-tags.tsx` | GA4 + Clarity, loaded only when `NEXT_PUBLIC_GA4_ID` / `NEXT_PUBLIC_CLARITY_ID` are set |
 | `web/scripts/scan-flow.mjs`, `web/lib/flow-manifest.json` | Preview-only product photos dropped into `web/public/flow/` (prompts: `docs/website/google-flow-prompts.md`) |
 | `web/app/{icon,apple-icon,opengraph-image,twitter-image}.png`, `favicon.ico` | Brand icon ("HL") and link-share picture |
@@ -288,7 +289,7 @@ disagree, **the code wins**: fix the doc in the same change.
 
 - 2026-12-13 uncommitted — initial documentation (groundwork: migration 025, store scaffold, POS Website shell).
 - 2026-12-20 feat/website-and-owner-pwa — store pages, checkout, SMS sign-in, PayHere, POS order lifecycle, Settings editor, new-order alert, held-for-web counts; 025 applied live.
-- 2026-12-28 feat/offer-motion — loader rebuilt as the photo corridor (Dribbble reference); info page wording from the Shopify store in docs/website/page-copy-drafts.md.
+- 2026-12-28 feat/offer-motion — loader rebuilt as the photo corridor (Dribbble reference); order receipt email via Resend (off until keys are set); info page wording from the Shopify store in docs/website/page-copy-drafts.md.
 - 2026-12-22 feat/offer-motion — slide-in bag, collection filters, recently viewed, loyalty pop-up, GA4/Clarity tags, brand icon + share picture, preview-only Flow photos, build runs `flow:scan`. No migration.
 - 2026-12-20 claude/pensive-pascal-nhjlau — POS-editable home banner (image/video, carousel, R2 upload) and the admin "Only N left" number under products. No migration.
 

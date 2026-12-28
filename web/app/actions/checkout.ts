@@ -6,6 +6,7 @@ import { buildQuote, availablePaymentMethods, type CartLineInput } from '@/lib/o
 import { normalizePhone, toLocalPhone, type Fulfilment, type PaymentMethod } from '@/lib/checkout-core';
 import { getSettings } from '@/lib/catalog';
 import { getSessionCustomer, grantOrderAccess } from '@/lib/session';
+import { sendReceipt } from '@/lib/receipt-email';
 
 export interface PlaceOrderInput {
   lines: CartLineInput[];
@@ -126,6 +127,8 @@ export async function placeOrderAction(raw: PlaceOrderInput): Promise<PlaceOrder
   if (error) return { ok: false, error: friendlyOrderError(error.message) };
   const orderNumber = (data as { order_number: string }).order_number;
   await grantOrderAccess(orderNumber);
+  // card payments get their receipt once PayHere confirms them (api/payhere/notify)
+  if (paymentMethod === 'COD' || paymentMethod === 'Online Transfer') await sendReceipt(orderNumber);
   return { ok: true, orderNumber };
 }
 

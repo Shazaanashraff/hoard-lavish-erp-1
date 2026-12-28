@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { db, isDbConfigured } from '@/lib/supabase-server';
 import { payhereNotifyValid } from '@/lib/payhere';
+import { sendReceipt } from '@/lib/receipt-email';
 
 /**
  * PayHere calls this after a card payment. We trust nothing in it until the md5 signature checks out,
@@ -22,6 +23,7 @@ export async function POST(req: NextRequest) {
     }
     const { error } = await db().rpc('fn_web_mark_paid', { p_order_id: order.id, p_ref: f.payment_id ?? '', p_actor: 'PayHere' });
     if (error) return new NextResponse(null, { status: 500 }); // PayHere retries
+    if (order.payment_status !== 'PAID') await sendReceipt(f.order_id!);
   } else if (f.status_code === '-2' || f.status_code === '-1' || f.status_code === '-3') {
     await db().from('web_orders').update({ payment_status: 'FAILED' }).eq('id', order.id).eq('payment_status', 'PENDING');
   }

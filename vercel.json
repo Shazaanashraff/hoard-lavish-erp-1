@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build:web",
-  "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "installCommand": "npm ci --no-audit --no-fund",
+  "buildCommand": "npx vite build --config harness-pos/vite.config.ts",
+  "outputDirectory": "harness-pos/dist"
 }

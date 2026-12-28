@@ -58,6 +58,9 @@ export function Loader() {
     const T = Object.fromEntries(Object.entries(T0).map(([n, v]) => [n, v * k])) as typeof T0;
     el.style.setProperty('--k', String(k));
     if (/[?&]debug/.test(location.search)) { el.dataset.debug = ''; fg.current?.setAttribute('data-debug', ''); }
+    if (/[?&]nofg/.test(location.search) && fg.current) fg.current.style.visibility = 'hidden';
+    if (/[?&]noposters/.test(location.search)) el.dataset.noposters = '';
+    if (/[?&]noclip/.test(location.search)) el.dataset.noclip = '';
 
     // Size the hallway to the screen. Recomputed if the window changes size.
     let g = { vw: 0, vh: 0, S: 0, Lz: 0, stop: 0, Hw: 0, dw: 0, inH: 0 };
@@ -111,7 +114,7 @@ export function Loader() {
         if (!html.hasAttribute('data-loader-open')) html.setAttribute('data-loader-open', '');
         // the doorway's place on screen, read from the door layer itself
         const r = hole.current.getBoundingClientRect();
-        el.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${r.left}px ${r.top}px, ${r.right}px ${r.top}px, ${r.right}px ${r.bottom}px, ${r.left}px ${r.bottom}px, ${r.left}px ${r.top}px)`;
+        if (!('noclip' in el.dataset)) el.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${r.left}px ${r.top}px, ${r.right}px ${r.top}px, ${r.right}px ${r.bottom}px, ${r.left}px ${r.bottom}px, ${r.left}px ${r.top}px)`;
         const zr = cam - g.Lz;
         if (fg.current) fg.current.style.opacity = String(1 - clamp((zr - 420) / 200));
       }

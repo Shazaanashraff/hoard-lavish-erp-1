@@ -41,6 +41,7 @@ export function Loader() {
   const scene = useRef<HTMLDivElement>(null);
   const count = useRef<HTMLSpanElement>(null);
   const segs = useRef<(HTMLDivElement | null)[]>([]);
+  const posts = useRef<(HTMLDivElement | null)[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const leaf = useRef<HTMLDivElement>(null);
   const fg = useRef<HTMLDivElement>(null);
@@ -88,6 +89,15 @@ export function Loader() {
         const zc = Z0 - S * (j + 0.5);
         s.style.transform = `translate(-50%, -50%) translate3d(${side * W}px, 0, ${zc}px) rotateY(${side < 0 ? 90 : -90}deg)`;
       });
+      // Posters hang straight in the scene (not inside a wall), hinged at their near edge and turned 36 degrees out
+      // from the wall so they face you as you walk up.
+      posts.current.forEach((po, i) => {
+        if (!po) return;
+        const side = i < M ? -1 : 1, j = i % M;
+        const zH = Z0 - S * j - S * 0.3;
+        const y = -0.06 * ph + (((j * 37) % 5) - 2) * 0.006 * S;
+        po.style.transform = `translate3d(${side * W}px, ${y}px, ${zH}px) rotateY(${side < 0 ? 54 : -54}deg)`;
+      });
       const endT = `translate(-50%, -50%) translate3d(0, 0, ${-Lz}px)`;
       if (end.current) end.current.style.transform = endT;
       if (fgEnd.current) fgEnd.current.style.transform = endT;
@@ -124,6 +134,8 @@ export function Loader() {
         if (!s) continue;
         const near = Z0 - g.S * (i % M) + cam;
         s.style.visibility = near > P - 60 ? 'hidden' : 'visible';
+        const po = posts.current[i];
+        if (po) po.style.visibility = near - g.S * 0.3 > P - 60 ? 'hidden' : 'visible';
       }
       raf = requestAnimationFrame(frame);
     };
@@ -155,17 +167,17 @@ export function Loader() {
     <>
     <div ref={ref} className="ld" data-stage="in" aria-hidden>
       <div ref={scene} className="ld-scene">
+        {Array.from({ length: 2 * M }, (_, i) => (
+          <div key={i} ref={n => { segs.current[i] = n; }} className="ld-seg" />
+        ))}
         {Array.from({ length: 2 * M }, (_, i) => {
           const side = i < M ? 'l' : 'r', j = i % M;
           const src = j > 0 ? PHOTOS[(side === 'l' ? 0 : half) + j - 1] : undefined;
+          if (!src) return null;
           return (
-            <div key={i} ref={n => { segs.current[i] = n; }} className="ld-seg" data-side={side}>
-              {src && (
-                <div className="ld-post" style={{ marginTop: `${((j * 37) % 5 - 2) * 0.6}%` }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <span><img src={src} alt="" decoding="async" /></span>
-                </div>
-              )}
+            <div key={i} ref={n => { posts.current[i] = n; }} className="ld-post" data-side={side}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <span><img src={src} alt="" decoding="async" /></span>
             </div>
           );
         })}

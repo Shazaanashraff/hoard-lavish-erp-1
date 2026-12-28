@@ -159,14 +159,12 @@ html[data-loader]:not([data-loader-open]) .w > span, html[data-loader]:not([data
 .ld-scene { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
 /* one stretch of wall: its top and bottom borders are the ceiling and floor lines */
 .ld-seg { position: absolute; left: 50%; top: 50%; width: calc(var(--seg) + 1px); height: var(--hw);
-  border-block: 1.5px solid var(--color-ink); display: flex; align-items: center; transform-style: preserve-3d; }
-.ld-seg[data-side='l'] { justify-content: flex-start; padding-left: calc(var(--seg) * .3); }
-.ld-seg[data-side='r'] { justify-content: flex-end; padding-right: calc(var(--seg) * .3); }
-.ld-post { width: var(--pw); height: var(--ph); padding: calc(var(--pw) * .06); background: #FBF8F2;
+  border-block: 1.5px solid var(--color-ink); }
+.ld-post { position: absolute; top: calc(50% - var(--ph) / 2); width: var(--pw); height: var(--ph); padding: calc(var(--pw) * .06); background: #FBF8F2;
   border: 1.5px solid var(--color-ink); box-shadow: 3px 4px 0 rgba(26,26,26,.08); }
-/* each poster is hinged at its near edge and turned out from the wall, so it faces you as you walk up */
-.ld-seg[data-side='l'] .ld-post { transform-origin: 0 50%; transform: translateY(-6%) rotateY(-36deg); }
-.ld-seg[data-side='r'] .ld-post { transform-origin: 100% 50%; transform: translateY(-6%) rotateY(36deg); }
+/* each poster is hinged at its near edge (placed in loader.tsx), so the hinge sits on the screen centre before moving */
+.ld-post[data-side='l'] { left: 50%; transform-origin: 0 50%; }
+.ld-post[data-side='r'] { left: calc(50% - var(--pw)); transform-origin: 100% 50%; }
 .ld-post > span { display: block; width: 100%; height: 100%; background: #E7E1D5; overflow: hidden; }
 .ld-post img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
 

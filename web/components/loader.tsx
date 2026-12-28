@@ -46,6 +46,7 @@ export function Loader() {
   const fg = useRef<HTMLDivElement>(null);
   const fgScene = useRef<HTMLDivElement>(null);
   const fgEnd = useRef<HTMLDivElement>(null);
+  const hole = useRef<HTMLDivElement>(null);
   const [gone, setGone] = useState(false);
 
   useEffect(() => {
@@ -105,11 +106,12 @@ export function Loader() {
       if (count.current) count.current.textContent = String(Math.round(walk * 100)).padStart(3, '0');
       // Once the door starts to open, the doorway is a hole in the loader: the real home page shows through it, and
       // walking through makes the hole fill the screen. The door leaf sits on its own layer above, so it stays drawn.
-      if (t >= T.open) {
-        const zr = cam - g.Lz, sc = P / Math.max(1, P - zr), cx = g.vw / 2, cy = g.vh / 2;
-        const x0 = cx - (g.dw / 2) * sc, x1 = cx + (g.dw / 2) * sc;
-        const y0 = cy + (g.Hw / 2 - g.inH) * sc, y1 = cy + (g.Hw / 2) * sc;
-        el.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x0}px ${y0}px, ${x1}px ${y0}px, ${x1}px ${y1}px, ${x0}px ${y1}px, ${x0}px ${y0}px)`;
+      if (t >= T.open && hole.current) {
+        if (!html.hasAttribute('data-loader-open')) html.setAttribute('data-loader-open', '');
+        // the doorway's place on screen, read from the door layer itself
+        const r = hole.current.getBoundingClientRect();
+        el.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${r.left}px ${r.top}px, ${r.right}px ${r.top}px, ${r.right}px ${r.bottom}px, ${r.left}px ${r.bottom}px, ${r.left}px ${r.top}px)`;
+        const zr = cam - g.Lz;
         if (fg.current) fg.current.style.opacity = String(1 - clamp((zr - 420) / 200));
       }
       // hide the wall segments that have passed the camera
@@ -125,10 +127,10 @@ export function Loader() {
 
     const timers = [
       window.setTimeout(() => { el.dataset.stage = 'rush'; }, T.rush),
-      window.setTimeout(() => html.removeAttribute('data-loader'), T.release),
+      window.setTimeout(() => { html.removeAttribute('data-loader'); html.removeAttribute('data-loader-open'); }, T.release),
       window.setTimeout(() => setGone(true), T.gone),
     ];
-    return () => { cancelAnimationFrame(raf); timers.forEach(clearTimeout); };
+    return () => { cancelAnimationFrame(raf); timers.forEach(clearTimeout); html.removeAttribute('data-loader-open'); };
   }, []);
 
   if (gone) return null;
@@ -183,6 +185,7 @@ export function Loader() {
       <div ref={fgScene} className="ld-scene">
         <div ref={fgEnd} className="ld-end">
           <div className="ld-frame">
+            <div ref={hole} className="ld-way ld-hole" />
             <div ref={leaf} className="ld-leaf">{leafSvg}</div>
           </div>
         </div>

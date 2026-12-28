@@ -57,6 +57,7 @@ export function Loader() {
     const k = /[?&]slow/.test(location.search) ? 5 : 1;
     const T = Object.fromEntries(Object.entries(T0).map(([n, v]) => [n, v * k])) as typeof T0;
     el.style.setProperty('--k', String(k));
+    if (/[?&]debug/.test(location.search)) { el.dataset.debug = ''; fg.current?.setAttribute('data-debug', ''); }
 
     // Size the hallway to the screen. Recomputed if the window changes size.
     let g = { vw: 0, vh: 0, S: 0, Lz: 0, stop: 0, Hw: 0, dw: 0, inH: 0 };
@@ -168,8 +169,6 @@ export function Loader() {
         <div ref={end} className="ld-end">
           <div className="ld-sign"><Logo className="text-[10px] md:text-[12px]" /></div>
           <div className="ld-frame">
-            <div className="ld-way" />
-            <div className="ld-leaf ld-leaf-ghost" />
           </div>
         </div>
       </div>

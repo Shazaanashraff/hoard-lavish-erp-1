@@ -185,6 +185,9 @@ html[data-loader] .ld-fg { display: block; position: fixed; inset: 0; z-index: 6
   perspective: 820px; perspective-origin: 50% 50%; }
 .ld-fg .ld-end, .ld-fg .ld-frame { border-color: transparent; }
 .ld-fg .ld-hole { background: none; }
+[data-debug] .ld-end { outline: 2px solid red; } [data-debug] .ld-frame { outline: 2px dashed blue; }
+[data-debug] .ld-hole { outline: 2px solid lime; } [data-debug] .ld-seg { outline: 1px dotted orange; }
+[data-debug] .ld-post { outline: 2px solid magenta; } [data-debug] .ld-sign { outline: 2px solid cyan; }
 .ld-leaf svg { display: block; width: 100%; height: 100%; }
 
 .ld-top { position: absolute; inset-inline: 20px; top: 22px; display: flex; align-items: center; justify-content: space-between;

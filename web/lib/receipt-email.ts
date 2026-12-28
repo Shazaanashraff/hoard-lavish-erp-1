@@ -37,7 +37,7 @@ export async function sendReceipt(orderNumber: string): Promise<void> {
 <div style="max-width:560px;margin:0 auto;padding:32px 24px">
 <p style="letter-spacing:.28em;font-weight:600;font-size:13px;margin:0 0 28px">HOARD&nbsp;LAVISH</p>
 <h1 style="font-size:26px;font-weight:500;margin:0 0 8px">Thank you, ${esc(o.customerName.split(' ')[0] || 'there')}.</h1>
-<p style="margin:0 0 24px;color:#4A463F">Order ${esc(o.orderNumber)} · ${paid ? 'Paid' : esc(o.paymentMethod === 'COD' ? 'Cash on delivery' : o.paymentMethod)}. ${how}</p>
+<p style="margin:0 0 24px;color:#4A463F">Order ${esc(o.orderNumber)} · ${paid ? 'Paid' : esc(o.paymentMethod === 'COD' ? (o.fulfilment === 'PICKUP' ? 'Pay at the shop' : 'Cash on delivery') : o.paymentMethod)}. ${how}</p>
 <table style="width:100%;border-collapse:collapse;font-size:15px">${rows}</table>
 <table style="width:100%;border-collapse:collapse;font-size:15px;margin-top:12px">
 ${line('Items', o.itemsSubtotal)}${line('Offers', o.offerDiscount, true)}${line('Coupon', o.couponDiscount, true)}

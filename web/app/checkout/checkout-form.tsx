@@ -146,8 +146,8 @@ export function CheckoutForm({ pickupEnabled }: { pickupEnabled: boolean }) {
           {(quote?.methods ?? ['COD', 'Online Transfer']).map(m => (
             <label key={m} className={`flex min-h-[56px] items-center gap-3 rounded-[10px] border bg-paper px-4 text-[15px] ${payment === m ? 'border-ink' : 'border-line'}`}>
               <input type="radio" name="payment" checked={payment === m} onChange={() => setPayment(m)} />
-              <span>{PAYMENT_LABELS[m]}</span>
-              {m === 'COD' && <span className="ml-auto text-[13px] text-muted">Pay when it arrives</span>}
+              <span>{m === 'COD' && fulfilment === 'PICKUP' ? 'Pay at the shop' : PAYMENT_LABELS[m]}</span>
+              {m === 'COD' && <span className="ml-auto text-[13px] text-muted">{fulfilment === 'PICKUP' ? 'Pay when you collect' : 'Pay when it arrives'}</span>}
               {m === 'Online Transfer' && <span className="ml-auto text-[13px] text-muted">Details after you order</span>}
               {m === 'PayHere' && <span className="ml-auto text-[13px] text-muted">Visa · Mastercard</span>}
             </label>
@@ -186,7 +186,7 @@ export function CheckoutForm({ pickupEnabled }: { pickupEnabled: boolean }) {
             <Line label="Items" value={formatLKR(p.itemsSubtotal)} />
             {p.offerDiscount > 0 && <Line label="Offers" value={`− ${formatLKR(p.offerDiscount)}`} />}
             {p.couponDiscount > 0 && <Line label={`Code ${quote?.couponCode}`} value={`− ${formatLKR(p.couponDiscount)}`} />}
-            <Line label="Delivery" value={p.shippingFee === 0 ? (fulfilment === 'PICKUP' ? '—' : 'Free') : formatLKR(p.shippingFee)} />
+            <Line label="Delivery" value={p.shippingFee === 0 ? (fulfilment === 'PICKUP' ? 'Free pick-up' : 'Free') : formatLKR(p.shippingFee)} />
             {p.additions.map(a => <Line key={a.id} label={a.name} value={formatLKR(a.amount)} />)}
             {p.giftCardAmount > 0 && <Line label="Gift card" value={`− ${formatLKR(p.giftCardAmount)}`} />}
             <div className="flex justify-between border-t border-line pt-3 text-lg font-medium"><dt>Total</dt><dd>{formatLKR(p.total)}</dd></div>

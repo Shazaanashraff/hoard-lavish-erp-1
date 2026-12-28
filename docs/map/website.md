@@ -294,6 +294,7 @@ disagree, **the code wins**: fix the doc in the same change.
 
 - 2026-12-13 uncommitted — initial documentation (groundwork: migration 025, store scaffold, POS Website shell).
 - 2026-12-20 feat/website-and-owner-pwa — store pages, checkout, SMS sign-in, PayHere, POS order lifecycle, Settings editor, new-order alert, held-for-web counts; 025 applied live.
+- 2026-12-28 feat/offer-motion — desktop header gets a Search link; checkout says "Pay at the shop" and "Free pick-up" when collecting.
 - 2026-12-28 feat/offer-motion — loader rebuilt as the photo corridor (Dribbble reference), then as a poster hallway ending at a drawn shop door that opens onto the real page (his asks); order receipt email via Resend (off until keys are set); info page wording from the Shopify store in docs/website/page-copy-drafts.md.
 - 2026-12-22 feat/offer-motion — slide-in bag, collection filters, recently viewed, loyalty pop-up, GA4/Clarity tags, brand icon + share picture, preview-only Flow photos, build runs `flow:scan`. No migration.
 - 2026-12-20 claude/pensive-pascal-nhjlau — POS-editable home banner (image/video, carousel, R2 upload) and the admin "Only N left" number under products. No migration.

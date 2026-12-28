@@ -110,6 +110,7 @@ export function HeaderShell({ collections }: { collections: Category[] }) {
                 </div>
               )}
             </div>
+            <Link href="/search" className={linkCls('/search')}>Search</Link>
             <BagLink className={linkCls('/bag')} />
             <Link href="/account" className={linkCls('/account')}>Orders</Link>
           </nav>

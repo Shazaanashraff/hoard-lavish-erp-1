@@ -1,79 +1,93 @@
-# Draft wording for the six info pages
+# Wording for the six info pages
 
-The store's Shipping, Returns, Privacy, Terms, About and Contact pages show "coming soon" until their words are saved in the POS (Website → Settings → Pages). These are starting drafts. Everything in **[square brackets]** is a fact the shop must confirm or fill in before the page goes live. Paste plain text: a blank line starts a new paragraph.
+Paste each page into the POS: Website → Settings → Pages. Plain text; a blank line starts a new paragraph.
 
-These drafts are not legal advice. The shop should have the Privacy and Terms pages checked before launch.
+Source (Dec 28): the live Shopify store's own pages at hoardlavish.com: Shipping policy, Refund policy, Privacy policy and the Contact page. The wording is adapted for the new store (SMS sign-in, PayHere, pick-up). Shopify had no Terms page we could read and no About page, so those two are drafts.
+
+Lines marked **[not on Shopify]** are facts the old store never stated. Confirm them with the client or delete the line before pasting.
 
 ## Shipping
 
-We deliver island-wide through our courier partner. Orders placed before [2 PM] on a working day are packed the same day.
+We deliver across Sri Lanka. Orders are processed within 24 hours of confirmation.
 
-Delivery takes [1–3] working days to Colombo and the suburbs and [2–5] working days elsewhere in Sri Lanka. The delivery fee is shown at checkout before you pay. [Orders over Rs X ship free.]
+Delivery usually takes 2 to 3 working days within Colombo and 3 to 5 working days outside Colombo. These are estimates: weather, courier delays and public holidays can add time. If your order is running late, we will let you know as soon as we can.
 
-You can also pick your order up from our store at [address] once we tell you it is ready.
+The delivery fee is shown at checkout before you pay. [not on Shopify: free delivery over Rs X, if any]
 
-When your order leaves us you get a text with its tracking number. You can follow it any time on the Track your order page.
+You can also choose free pick-up from our store. We text you when your order is ready to collect. [not on Shopify: store address and pick-up hours]
 
-Cash on delivery is available [for orders up to Rs X / in these areas]. Please have the exact amount ready for the rider.
+When your order is sent, you get a text with its tracking number, and you can follow it on the Track your order page.
+
+[not on Shopify: cash on delivery rules, for example areas or an order limit]
 
 ## Returns & exchanges
 
-We want you to love what you bought. If something doesn't fit, you can exchange it within [7] days of delivery.
+You can return an item for exchange within 14 days of receiving your order.
 
-Items must be unworn and unwashed, with their tags on, and in the original packaging. [Sale items and underwear can't be returned.]
+Items must be unworn, unwashed and in their original condition with all tags attached. Items that show wear, damage or alteration can't be accepted.
 
-To start an exchange, message us on WhatsApp or call us with your order number. We will tell you where to send the item or arrange a pick-up. [The return delivery fee is paid by the customer, unless the item was faulty or we sent the wrong one.]
+We don't give cash refunds. Instead you get store credit for the value of the item, which you can use on anything in the store.
 
-[Refunds go back to the card you paid with within 7–14 working days. Cash on delivery orders are refunded by bank transfer or store credit.]
+Sale and promotional items, undergarments and accessories are final sale.
+
+To start an exchange, contact us with your order number and the reason for the return. Once we approve it, send the item back by a trackable delivery service. Return delivery costs are not refunded. After we check the item, we issue your store credit.
+
+Questions: call or WhatsApp +94 74 177 4321.
 
 ## Privacy
 
-This page explains what we collect when you shop with Hoard Lavish and how we use it.
+This page explains what Hoard Lavish collects when you use our website and how we use it.
 
-What we collect: your name, phone number, email if you give it, delivery address and the orders you place. When you sign in we send a one-time code to your phone; we never ask for a password.
+What we collect: your name, phone number, email if you give it, delivery and billing address, your orders and returns, and messages you send us. When you sign in we text a one-time code to your phone; we never ask for a password. We also record basic device and visit information, such as pages viewed, to keep the site working and secure.
 
-Card payments are handled by our payment provider (PayHere). We never see or keep your card number.
+Card payments are handled by our payment provider, PayHere. We never see or keep your full card number.
 
-We use your details to deliver your orders, send order updates, keep your loyalty points and, if you agree, tell you about offers. You can ask us to stop sending offers at any time.
+How we use it: to process and deliver your orders, manage your account and loyalty points, help you when you contact us, keep the site safe and prevent fraud, meet our legal duties and, only if you agree, send you offers by email or text. You can unsubscribe from offers at any time.
 
-We count visits to our site to understand which pages work. Our own counter stores no name, phone number or IP address. [We also use Google Analytics and Microsoft Clarity, which set cookies.]
+Who we share it with: only the services that help us run the shop, such as our payment provider, our courier, hosting, cloud storage, SMS and email services and analytics, and authorities where the law requires it. We don't sell your details.
 
-We share your details only with the people who help us deliver your order, such as our courier, and never sell them.
+Cookies: the site uses cookies and similar storage to keep your bag, your sign-in and your preferences. [only if GA4 or Clarity is switched on: we also use Google Analytics and Microsoft Clarity to understand how the site is used]
 
-To see, change or delete your details, contact us at [email].
-
-[Hoard Lavish, registered business name and address.] Last updated: [date].
+You can ask to see, correct or delete your details by emailing hoardlavish@gmail.com.
 
 ## Terms
 
+[not on Shopify: the old store had no terms page we could read. Draft below; the client should check it.]
+
 These terms apply when you buy from hoardlavish.com.
 
-Prices are in Sri Lankan rupees and include [VAT / all taxes]. The delivery fee is shown at checkout. We may change prices and offers at any time, but the price you see when you place an order is the price you pay.
+Prices are in Sri Lankan rupees. The delivery fee is shown at checkout before you pay. Prices and offers can change, but the price you see when you place your order is the price you pay.
 
-An order is confirmed when you get our confirmation text or email. If an item turns out to be out of stock after you order, we will contact you and refund you in full for that item.
+Your order is confirmed when you receive our confirmation. If an item turns out to be out of stock after you order, we will contact you and refund or credit that item in full.
 
-Colours on screen may look slightly different from the real fabric.
+Colours on screen can look slightly different from the real fabric.
 
-Offers and gift cards can't be exchanged for cash. [Gift cards are valid for 12 months.] Only one offer applies to each item unless the offer says otherwise.
+Offers apply as described on each offer and can't be exchanged for cash. Gift cards and store credit can't be exchanged for cash.
 
-Returns and exchanges follow our Returns page.
+Returns and exchanges follow our Returns & exchanges page.
 
-These terms are governed by the laws of Sri Lanka. Questions: [email / phone].
+These terms are governed by the laws of Sri Lanka. Questions: hoardlavish@gmail.com or +94 74 177 4321.
 
 ## About us
 
-Hoard Lavish is a menswear label from Sri Lanka, made for the heat. [Founded in YEAR by NAME.]
+[not on Shopify: the old store had no About page. Draft below; replace the bracketed parts.]
 
-We make linen and linen-cotton shirts, easy trousers and everyday basics that breathe on a Colombo afternoon and still look sharp at dinner.
+Hoard Lavish is menswear from Sri Lanka, made for the heat.
 
-[A line on where the clothes are made, and what the shop cares about: fabric, fit, fair prices.]
+We make linen and linen-cotton shirts, easy trousers and everyday pieces that stay cool on a Colombo afternoon and still look sharp in the evening.
 
-Visit us at [store address], or shop online with island-wide delivery.
+[A line on who started Hoard Lavish and when, and what the shop cares about.]
+
+Shop online with island-wide delivery, or visit us at [store address].
 
 ## Contact
 
-We're happy to help with sizing, orders and exchanges.
+We're happy to help with sizes, orders and exchanges.
 
-Store: [address]. Open [Mon–Sat, 10 AM – 8 PM].
+Phone and WhatsApp: +94 74 177 4321
+Email: hoardlavish@gmail.com
+Find us on Facebook, Instagram and TikTok.
 
-The page also lists the phone, email and WhatsApp number saved in the POS settings, so keep those up to date there.
+[not on Shopify: store address and opening hours]
+
+The page also lists the phone, email and WhatsApp number saved in the POS settings, so set those to the same details there.

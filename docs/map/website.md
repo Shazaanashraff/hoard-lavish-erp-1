@@ -107,9 +107,10 @@ disagree, **the code wins**: fix the doc in the same change.
 - **Home page order** (`web/app/page.tsx`): hero → brand strip → Outfits lookbook → "Our recommendations" (8 in-stock
   products) → two mirrored offer banners → "How buying works" → floating testimonials → footer. The old Feature, "Most
   loved" strip, Collections tiles and Gift-card/Pick-up duo were taken off Home (still in git history).
-- **Loader** (`components/loader.tsx` + the `.ld*` CSS): about 4.6 s, drawn in code. A light gallery of shirt photos hangs in
-  3D while a 000→100 counter runs; then the middle photo grows to fill the screen and goes dark, the others fly past, and the
-  name glides into the header logo. Add `?loader` to `/` to replay it in the same session. A film can replace the panels later.
+- **Loader** (`components/loader.tsx` + the `.ld*` CSS): about 4.2 s, drawn in code, motion taken frame by frame from the
+  Dribbble "Per Appelgren" shot he picked. A corridor of 18 photos (shirt cut-outs, offer and outfit photos on tinted cards)
+  on two walls meeting in the middle streams toward the viewer (positions set per frame with requestAnimationFrame), a
+  counter runs to 100 in the middle, then the stream rushes past and the screen fades into the page. `?loader` on `/` replays it.
 - **Brand strip** (`components/brand-strip.tsx`): endless strip of brand names. Source: `web_content_blocks` placement
   `home_strip`, `data = { brands: string[] }`, cleaned by `normalizeBrands` (`web/lib/home-extras-core.ts`, max 12, no
   duplicates); with none stored it is `["Hoard Lavish"]`. **The POS editor for this is not built yet** (WEB-12).
@@ -287,6 +288,7 @@ disagree, **the code wins**: fix the doc in the same change.
 
 - 2026-12-13 uncommitted — initial documentation (groundwork: migration 025, store scaffold, POS Website shell).
 - 2026-12-20 feat/website-and-owner-pwa — store pages, checkout, SMS sign-in, PayHere, POS order lifecycle, Settings editor, new-order alert, held-for-web counts; 025 applied live.
+- 2026-12-28 feat/offer-motion — loader rebuilt as the photo corridor (Dribbble reference); info page wording from the Shopify store in docs/website/page-copy-drafts.md.
 - 2026-12-22 feat/offer-motion — slide-in bag, collection filters, recently viewed, loyalty pop-up, GA4/Clarity tags, brand icon + share picture, preview-only Flow photos, build runs `flow:scan`. No migration.
 - 2026-12-20 claude/pensive-pascal-nhjlau — POS-editable home banner (image/video, carousel, R2 upload) and the admin "Only N left" number under products. No migration.
 

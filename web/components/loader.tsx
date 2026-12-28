@@ -1,34 +1,38 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Logo } from './logo';
 
 /**
- * First-visit loader on Home (once per browser session), about 4.6 seconds, drawn in code (design ref: Dribbble
- * "Per Appelgren" gallery intro). A light gallery of shirt photos hangs in 3D and drifts while a counter runs to 100.
- * Then the middle photo pushes through the screen and goes dark like the hero, the others fly past the camera, and the
- * page opens behind it as the name glides into the header logo.
+ * First-visit loader on Home (once per browser session), about 4.2 seconds, drawn in code.
+ * Motion taken frame by frame from the Dribbble "Per Appelgren" shot: a corridor of photos on two walls that meet at a
+ * vanishing point in the middle of the screen. The photos stream out of the distance toward the viewer and pass the
+ * camera at the edges, while a counter runs to 100 in the middle. At 100 the stream speeds up, the photos rush past
+ * and the page opens behind it.
  *
- * A short film can replace the panels later (see PANELS: swap the middle one for a <video>).
+ * Positions are set per frame (requestAnimationFrame), not by CSS keyframes, so the stream is continuous.
  * An inline script in the layout decides before paint whether it shows (html[data-loader]); this runs it.
  * Add ?loader to the Home URL to see it again in the same session.
  */
-const T = { count: 2900, open: 3000, release: 3800, done: 4100, gone: 4700 };
+const T = { count: 2800, rush: 2900, release: 3500, gone: 4200 };
 
-// x / y in vw / svh, z in px, ry in degrees. The first entry is the middle photo that opens into the page.
-const PANELS = [
-  { img: 'dark-olive', x: 0, y: 0, z: 0, ry: 0, c: true },
-  { img: 'mustard', x: -27, y: -8, z: -240, ry: 22 },
-  { img: 'sky-blue', x: 28, y: 9, z: -260, ry: -22 },
-  { img: 'khaki', x: -14, y: 20, z: -60, ry: 11 },
-  { img: 'stone', x: 15, y: -20, z: -90, ry: -11 },
-  { img: 'olive', x: -44, y: 14, z: -620, ry: 32 },
-  { img: 'black', x: 45, y: -14, z: -640, ry: -32 },
+// Photos for the corridor, in the order they appear. Cut-outs and stock photos both sit on a tinted card.
+const PHOTOS = [
+  '/preview/shirt-mustard.webp', '/offers/walking.webp', '/preview/shirt-sky-blue.webp', '/offers/rack.webp',
+  '/models/outfit-o2.webp', '/preview/shirt-dark-olive.webp', '/offers/folded-shirts.webp', '/preview/shirt-khaki.webp',
+  '/offers/leaning.webp', '/preview/shirt-black.webp', '/offers/trousers.webp', '/models/outfit-o5.webp',
+  '/preview/shirt-stone.webp', '/offers/look-back.webp', '/preview/shirt-olive.webp', '/offers/flat-lay.webp',
+  '/models/outfit-o7.webp', '/offers/stool.webp',
 ];
+const N = PHOTOS.length;
+const FAR = -2600;   // px: where a photo first appears
+const NEAR = 520;    // px: where it has passed the camera
+const LAP = 3000;    // ms for one photo to travel the corridor at cruising speed
 
 export function Loader() {
   const ref = useRef<HTMLDivElement>(null);
   const count = useRef<HTMLSpanElement>(null);
+  const cards = useRef<(HTMLDivElement | null)[]>([]);
   const [gone, setGone] = useState(false);
 
   useEffect(() => {
@@ -38,31 +42,51 @@ export function Loader() {
     const el = ref.current!;
     const timers: number[] = [];
     let raf = 0;
+    let pos = 0.35;          // how far along the corridor the stream is (in laps), so it starts already filled
+    let last = performance.now();
+    const t0 = last;
 
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - t0) / T.count);
+    // Each photo keeps its wall (left or right), height and slight tilt; only its depth changes.
+    const layout = PHOTOS.map((_, i) => ({
+      side: i % 2 === 0 ? -1 : 1,
+      y: ((i * 37) % 11 - 5) * 0.9,          // svh, small up and down variation
+      lean: ((i * 53) % 7 - 3) * 0.6,         // degrees of extra turn so the walls aren't too regular
+      off: i / N,
+    }));
+
+    const frame = (now: number) => {
+      const t = now - t0;
+      const dt = Math.min(64, now - last);
+      last = now;
+      // cruising speed, then the rush at 100: up to 5x faster
+      const rush = t < T.rush ? 1 : 1 + Math.min(4, ((t - T.rush) / 450) ** 2 * 4);
+      pos += (dt / LAP) * rush;
+
+      const p = Math.min(1, t / T.count);
       const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
       if (count.current) count.current.textContent = String(Math.round(e * 100)).padStart(3, '0');
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
 
-    timers.push(window.setTimeout(() => {
-      // where the header logo is, so the name can glide into it; how far the middle photo must grow to cover the screen
-      const logo = document.querySelector('[data-logo]')?.getBoundingClientRect();
-      if (logo) {
-        el.style.setProperty('--lx', `${logo.left}px`);
-        el.style.setProperty('--ly', `${logo.top + logo.height / 2}px`);
+      const vw = innerWidth;
+      const vh = innerHeight;
+      const wall = vw * (vw < 768 ? 0.27 : 0.3);
+      for (let i = 0; i < N; i++) {
+        const c = cards.current[i];
+        if (!c) continue;
+        const L = layout[i]!;
+        const d = (pos + L.off) % 1;                 // 0 = far end, 1 = past the camera
+        const z = FAR + d * (NEAR - FAR);
+        const fade = Math.min(1, d / 0.16);          // comes out of the haze at the far end
+        c.style.transform =
+          `translate(-50%, -50%) translate3d(${L.side * wall}px, ${(L.y * vh) / 100}px, ${z}px) rotateY(${-L.side * (34 + L.lean)}deg)`;
+        c.style.opacity = String(fade);
+        c.style.zIndex = String(Math.round(d * 100));
       }
-      const mid = el.querySelector('[data-c]')?.getBoundingClientRect();
-      if (mid && mid.width > 0 && mid.height > 0) {
-        el.style.setProperty('--k', String(Math.max(innerWidth / mid.width, innerHeight / mid.height) * 1.04));
-      }
-      el.dataset.stage = 'open';
-    }, T.open));
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+
+    timers.push(window.setTimeout(() => { el.dataset.stage = 'rush'; }, T.rush));
     timers.push(window.setTimeout(() => html.removeAttribute('data-loader'), T.release));
-    timers.push(window.setTimeout(() => { el.dataset.stage = 'done'; }, T.done));
     timers.push(window.setTimeout(() => setGone(true), T.gone));
     return () => { cancelAnimationFrame(raf); timers.forEach(clearTimeout); };
   }, []);
@@ -71,22 +95,21 @@ export function Loader() {
   return (
     <div ref={ref} className="ld" data-stage="in" aria-hidden>
       <div className="ld-scene">
-        {PANELS.map((p, i) => (
-          <div
-            key={p.img} className="ld-p" {...(p.c ? { 'data-c': '' } : {})}
-            style={{ '--x': p.x, '--y': p.y, '--z': `${p.z}px`, '--ry': `${p.ry}deg`, '--i': i } as CSSProperties}
-          >
-            <div className="ld-pi">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/preview/shirt-${p.img}.webp`} alt="" decoding="async" />
-            </div>
+        {PHOTOS.map((src, i) => (
+          <div key={src} ref={n => { cards.current[i] = n; }} className="ld-p" style={{ opacity: 0 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt="" decoding="async" />
           </div>
         ))}
       </div>
-      <div className="ld-mark"><Logo className="text-[14px] md:text-[16px]" /></div>
-      <div className="ld-meta">
-        <span className="mono">Menswear · Sri Lanka</span>
+      <div className="ld-top">
+        <span className="mono">Shirts · Pants · Linen</span>
+        <Logo className="text-[12px] md:text-[13px]" />
+        <span className="mono">Sri Lanka</span>
+      </div>
+      <div className="ld-mid">
         <span ref={count} className="count">000</span>
+        <span className="mono">Linen, made for the heat</span>
       </div>
     </div>
   );

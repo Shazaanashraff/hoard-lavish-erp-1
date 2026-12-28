@@ -1,11 +1,12 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
-import { planUpload, publicUrlFor } from '@/lib/media-core';
+import { planUpload, publicUrlFor, uploadFolder } from '@/lib/media-core';
 import { presignPut, r2Config } from '@/lib/r2';
 
 /**
  * The POS asks for a link to upload one banner image or video straight to R2.
- * POST /api/media/sign  { secret, contentType, size }  →  { ok, uploadUrl, publicUrl, kind }
+ * POST /api/media/sign  { secret, contentType, size, folder? }   (folder: hero, products or categories; default hero)
+ *  →  { ok, uploadUrl, publicUrl, kind }
  *
  * Guarded by the same shared secret as /api/revalidate (web_settings.revalidate_secret in the POS). The POS runs
  * in its own origin, hence CORS. Nothing is written until the POS uses the returned link.
@@ -30,7 +31,7 @@ function sameSecret(given: unknown, expected: string): boolean {
 
 export async function POST(req: NextRequest) {
   const secret = process.env.REVALIDATE_SECRET;
-  let body: { secret?: unknown; contentType?: unknown; size?: unknown } = {};
+  let body: { secret?: unknown; contentType?: unknown; size?: unknown; folder?: unknown } = {};
   try {
     body = await req.json();
   } catch {
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
   }
 
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const plan = planUpload({ contentType: body.contentType, size: body.size }, randomBytes(6).toString('hex'), date);
+  const plan = planUpload({ contentType: body.contentType, size: body.size }, randomBytes(6).toString('hex'), date, uploadFolder(body.folder));
   if (!plan.ok) return json({ ok: false, error: plan.error }, 400);
 
   try {

@@ -21,6 +21,9 @@ disagree, **the code wins**: fix the doc in the same change.
 | `services/db/web.ts` | POS DB layer: links, publish, orders + lifecycle RPCs, reserved stock, settings/rates/coupons/fees/pages, `refreshStoreCache` |
 | `components/Website/HeroTab.tsx` | POS **Home banner** tab: heading/text/button + up to 6 image/video slides (upload or paste a link) |
 | `components/Website/UrgencyField.tsx` | The "Only __ left" box on each product row in the Products tab |
+| `components/Website/ProductPageEditor.tsx` | POS **Products → Edit page**: a product page's name, web address, section, description, website/old price, "Details and care" rows, photos per colour (R2 upload or link) and categories; "Show this page" |
+| `components/Website/CategoriesTab.tsx` | POS **Categories** tab: add/edit/delete `web_collections` (name, address, text, picture, shown, in the menu, order) |
+| `web/lib/product-page-core.ts` | Pure rules for the two screens above (validation, slugs, details rows vs settings keys, photo limits/order) and the store's `displayDetails` |
 | `services/db/webMedia.ts` | POS → R2 upload client (asks the store for a presigned link, shrinks big photos, PUTs the file) |
 | `web/lib/hero-core.ts` | Pure hero rules: read/validate/save shape of the banner. Imported by the store, the POS editor and tests |
 | `web/lib/media-core.ts`, `web/lib/r2.ts`, `web/app/api/media/sign/route.ts` | Upload rules (types, sizes, key names), R2 config + presigned PUT, and the route the POS calls |
@@ -68,6 +71,14 @@ disagree, **the code wins**: fix the doc in the same change.
   a `sales` row with `channel = 'WEB'` (no second stock move) and adds loyalty points (1 per Rs 10).
   The coupon use and the gift card amount are taken in the same transaction as the stock, and given
   back exactly once if the order is cancelled, expires or the delivery fails (`v_released` guard).
+- **Product pages (POS).** Ticking "On website" creates the page (RPC) but leaves `web_product_groups.is_published` false, and the
+  store lists only published pages. Products → **Edit page** (`fetchWebGroupPage` / `saveWebGroupPage`) or the row's **Show page**
+  (`setWebGroupPublished`) turns it on. Saving writes the group row, replaces the page's `web_media` (removed photos deleted, the rest
+  re-numbered per colour, at most 8 photos + 1 video per colour) and its `web_collection_items` (new categories appended at the end),
+  then refreshes `catalog` + `product:<slug>`. `details` holds both the shopper's "Details and care" rows (string values) and settings
+  (`urgencyLeft`, `_*` keys): `detailsWithRows` keeps the settings, `displayDetails` shows only the rows. Photo uploads go to R2 under
+  `products/` (categories under `categories/`) through the same `/api/media/sign` route (`folder` in the body); without R2 the screen
+  says so and a pasted https link works. Shop devices write these tables directly (025's "Shop devices manage" policy): no migration.
 - **Order lifecycle (POS).** Website → Orders → click an order → buttons from `availableActions`.
   `fn_web_set_order_status` owns the rules and refuses anything else with `BAD_TRANSITION`; nothing is
   dispatched or handed over unless it is paid or cash-on-delivery (`NOT_PAID`). A prepaid order becomes
@@ -285,6 +296,8 @@ disagree, **the code wins**: fix the doc in the same change.
 | "Only N left" rule and parsing | Yes | `tests/web/catalog-core.test.ts` |
 | Home banner tab UI (add link/upload, reorder, limits, save, discard) | Yes | `tests/website-hero-tab.test.tsx` |
 | "Only N left" box | Yes | `tests/website-urgency-field.test.tsx` |
+| Product page + category rules, details rows vs settings, upload folders | Yes | `tests/web/product-page-core.test.ts` |
+| Edit page / Categories screens and their DB layer (UI) | No | — |
 | Banner + urgency DB layer; upload client | Yes | `tests/website-hero-db.test.ts`, `tests/website-media-upload.test.ts` |
 | Carousel in a real browser (auto-advance, dots, pause; desktop + mobile) | Checked by hand 2026-12-20, no spec | — |
 | Banner / urgency through the real POS + store (Playwright, sandbox) | No | — |
@@ -294,6 +307,7 @@ disagree, **the code wins**: fix the doc in the same change.
 
 - 2026-12-13 uncommitted — initial documentation (groundwork: migration 025, store scaffold, POS Website shell).
 - 2026-12-20 feat/website-and-owner-pwa — store pages, checkout, SMS sign-in, PayHere, POS order lifecycle, Settings editor, new-order alert, held-for-web counts; 025 applied live.
+- 2026-12-28 feat/pos-website-products — POS Edit page (text, price, details, photos per colour, categories, show page) and Categories tab; store hides settings keys from "Details and care"; uploads take a folder. No migration.
 - 2026-12-28 feat/offer-motion — desktop header gets a Search link; checkout says "Pay at the shop" and "Free pick-up" when collecting.
 - 2026-12-28 feat/offer-motion — loader rebuilt as the photo corridor (Dribbble reference), then as a poster hallway ending at a drawn shop door that opens onto the real page (his asks); order receipt email via Resend (off until keys are set); info page wording from the Shopify store in docs/website/page-copy-drafts.md.
 - 2026-12-22 feat/offer-motion — slide-in bag, collection filters, recently viewed, loyalty pop-up, GA4/Clarity tags, brand icon + share picture, preview-only Flow photos, build runs `flow:scan`. No migration.

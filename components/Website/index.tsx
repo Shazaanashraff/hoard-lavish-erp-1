@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Globe, RefreshCw, Search, ChevronDown, ChevronRight } from 'lucide-react';
+import { Globe, RefreshCw, Search, ChevronDown, ChevronRight, Pencil } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import TabButton from '../shared/TabButton';
 import AlertPopup from '../shared/AlertPopup';
@@ -10,12 +10,16 @@ import OrdersTab from './OrdersTab';
 import SettingsTab from './SettingsTab';
 import HeroTab from './HeroTab';
 import UrgencyField from './UrgencyField';
+import ProductPageEditor from './ProductPageEditor';
+import CategoriesTab from './CategoriesTab';
+import type { WebGroupSummary } from '../../services/db/web';
 import * as db from '../../services/supabaseService';
 import type { Product } from '../../types';
 
 // Website section (docs/map/website.md): orders (with lifecycle actions), "On website" publishing, and store settings.
-// Home banner = the big picture/video carousel on the store's home page. Collections and analytics tabs land with the store build.
-type Tab = 'ORDERS' | 'PRODUCTS' | 'BANNER' | 'SETTINGS';
+// Home banner = the big picture/video carousel on the store's home page. Products → Edit page = a product page's text,
+// price, photos and categories (ProductPageEditor); Categories = the store's category pages (CategoriesTab).
+type Tab = 'ORDERS' | 'PRODUCTS' | 'CATEGORIES' | 'BANNER' | 'SETTINGS';
 
 const Website: React.FC = () => {
   const { products, webStoreStatus, webVariantLinks, webOrders, refreshWebsite, setProductOnWebsite, currentBranch, clearWebNewOrders } = useStore();
@@ -27,13 +31,19 @@ const Website: React.FC = () => {
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   // groupId -> the "Only N left" number shown on the store (only groups that have one)
   const [urgency, setUrgency] = useState<Record<string, number>>({});
+  // groupId -> is the page live, how many photos (for the row's note and the "Show page" button)
+  const [pages, setPages] = useState<Record<string, WebGroupSummary>>({});
+  const [editing, setEditing] = useState<{ groupId: string; items: Product[] } | null>(null);
+
+  const loadPages = async () => setPages(await db.fetchWebGroupSummaries().catch(() => ({})));
 
   const load = async () => {
     setLoading(true);
     try {
       await refreshWebsite();
       // Separate and forgiving: a failure here must not hide the orders and products.
-      setUrgency(await db.fetchWebUrgency().catch(() => ({})));
+      const [u] = await Promise.all([db.fetchWebUrgency().catch(() => ({})), loadPages()]);
+      setUrgency(u);
     } catch (err) {
       setError(extractDbErrorMessage(err, 'Could not load website data. Check the connection.'));
     } finally {
@@ -59,11 +69,22 @@ const Website: React.FC = () => {
 
   const publishedCount = Object.values(webVariantLinks).filter(l => l.isPublished).length;
 
+  const showPage = async (groupId: string) => {
+    try {
+      await db.setWebGroupPublished(groupId, true);
+      await loadPages();
+      void db.refreshStoreCache(['catalog']);
+    } catch (err) {
+      setError(extractDbErrorMessage(err, 'Could not show the page. Check the connection.'));
+    }
+  };
+
   const toggle = async (productIds: string[], published: boolean) => {
     setBusy(prev => ({ ...prev, ...Object.fromEntries(productIds.map(id => [id, true])) }));
     try {
       // One at a time: each call may create the group, and the first must exist before the rest.
       for (const id of productIds) await setProductOnWebsite(id, published);
+      if (published) await loadPages(); // a first tick creates the page
     } catch (err) {
       setError(extractDbErrorMessage(err, 'Could not update the website. Check the connection.'));
     } finally {
@@ -89,6 +110,16 @@ const Website: React.FC = () => {
   return (
     <div className="flex h-full flex-col p-4 md:p-6">
       {error && <AlertPopup message={error} type="error" title="Website" onClose={() => setError(null)} />}
+      {editing && (
+        <ProductPageEditor
+          groupId={editing.groupId}
+          colours={[...new Set(editing.items.map(p => (p.color ?? '').trim()).filter(Boolean))]}
+          posPrices={{ min: Math.min(...editing.items.map(p => p.price)), max: Math.max(...editing.items.map(p => p.price)) }}
+          onClose={() => setEditing(null)}
+          onSaved={() => void loadPages()}
+          onError={setError}
+        />
+      )}
 
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -110,6 +141,7 @@ const Website: React.FC = () => {
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
         <TabButton<Tab> id="ORDERS" label={`Orders (${webOrders.length})`} activeTab={tab} onSelect={setTab} />
         <TabButton<Tab> id="PRODUCTS" label={`Products (${publishedCount} on web)`} activeTab={tab} onSelect={setTab} />
+        <TabButton<Tab> id="CATEGORIES" label="Categories" activeTab={tab} onSelect={setTab} />
         <TabButton<Tab> id="BANNER" label="Home banner" activeTab={tab} onSelect={setTab} />
         <TabButton<Tab> id="SETTINGS" label="Settings" activeTab={tab} onSelect={setTab} />
       </div>
@@ -123,7 +155,9 @@ const Website: React.FC = () => {
           <div>
             <p className="mb-3 text-xs text-slate-500">
               Each name below is one product page on the website; its colours and sizes are the POS products under it.
-              Tick the ones to sell online. New products are added in Inventory first.
+              Tick the ones to sell online, then press Edit page to add its photos, website text, price and categories.
+              A page stays hidden until “Show this page on the website” is ticked in Edit page (or Show page here).
+              New products are added in Inventory first.
               The “Only __ left” box puts that number under the product on the website to nudge buyers: it shows exactly what you type
               (not the real stock), and a product that is really sold out still says Sold out. Leave it empty to switch it off.
             </p>
@@ -142,6 +176,7 @@ const Website: React.FC = () => {
                 const all = onCount === items.length;
                 const anyBusy = items.some(p => busy[p.id]);
                 const groupId = items.map(p => webVariantLinks[p.id]).find(l => l?.isPublished)?.groupId;
+                const page = groupId ? pages[groupId] : undefined;
                 return (
                   <li key={key}>
                     <div className="flex items-center gap-3 px-3 py-2">
@@ -150,8 +185,24 @@ const Website: React.FC = () => {
                       </button>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-slate-800">{key}</p>
-                        <p className="text-xs text-slate-400">{items.length} variant{items.length === 1 ? '' : 's'} · {onCount} on website</p>
+                        <p className="text-xs text-slate-400">
+                          {items.length} variant{items.length === 1 ? '' : 's'} · {onCount} on website
+                          {page && <> · {page.photos} photo{page.photos === 1 ? '' : 's'} · {page.isPublished ? <span className="text-emerald-600">page live</span> : <span className="text-amber-600">page hidden</span>}</>}
+                        </p>
                       </div>
+                      {groupId && page && !page.isPublished && (
+                        <button onClick={() => void showPage(groupId)} className="rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50">
+                          Show page
+                        </button>
+                      )}
+                      {groupId && (
+                        <button
+                          onClick={() => setEditing({ groupId, items })}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+                        >
+                          <Pencil size={12} /> Edit page
+                        </button>
+                      )}
                       {groupId && (
                         <UrgencyField
                           groupId={groupId} value={urgency[groupId]} onError={setError}
@@ -191,6 +242,8 @@ const Website: React.FC = () => {
             </ul>
           </div>
         )}
+
+        {tab === 'CATEGORIES' && <CategoriesTab onError={setError} />}
 
         {tab === 'BANNER' && <HeroTab onError={setError} />}
 

@@ -13,6 +13,7 @@ import { formatLKR } from '@/lib/money';
 import { Garment, swatchFor } from '@/components/garment';
 import { Icon } from '@/components/icons';
 import type { WebProduct } from '@/lib/types';
+import { displayDetails } from '@/lib/product-page-core';
 
 export function ProductExperience({ product, lowStockThreshold }: { product: WebProduct; lowStockThreshold: number }) {
   const cart = useCart();
@@ -188,12 +189,12 @@ export function ProductExperience({ product, lowStockThreshold }: { product: Web
                 <p className="whitespace-pre-line pb-5 text-sm leading-[22px] text-muted">{product.description}</p>
               </details>
             )}
-            {Object.keys(product.details).length > 0 && (
+            {displayDetails(product.details).length > 0 && (
               <details className="group">
                 <summary className="flex h-14 cursor-pointer list-none items-center justify-between text-[15px] font-medium">Details and care<span aria-hidden className="transition-transform group-open:rotate-180">⌄</span></summary>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 pb-5 text-sm">
-                  {Object.entries(product.details).map(([k, v]) => (
-                    <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd>{String(v)}</dd></div>
+                  {displayDetails(product.details).map(r => (
+                    <div key={r.label} className="contents"><dt className="text-muted">{r.label}</dt><dd>{r.value}</dd></div>
                   ))}
                 </dl>
               </details>

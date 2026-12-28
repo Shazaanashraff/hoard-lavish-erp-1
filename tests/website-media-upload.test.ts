@@ -65,7 +65,7 @@ describe('uploading to R2', () => {
     expect(out).toEqual({ url: 'https://media.example.com/hero/a.mp4', kind: 'VIDEO' });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://hoardlavish.com/api/media/sign');
-    expect(JSON.parse(init.body)).toEqual({ secret: 's3cret', contentType: 'video/mp4', size: 5000 });
+    expect(JSON.parse(init.body)).toEqual({ secret: 's3cret', contentType: 'video/mp4', size: 5000, folder: 'hero' });
     expect(puts).toEqual([{ url: 'https://r2.example.com/put?sig=1', type: 'video/mp4', body: expect.anything() }]);
     expect(progress).toHaveBeenCalledWith(50);
   });

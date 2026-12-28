@@ -1,7 +1,7 @@
-// Upload a banner image or video from the POS straight to Cloudflare R2 (docs/plans/website-hero-and-urgency.md).
+// Upload a banner image or video (or a product / category photo) from the POS straight to Cloudflare R2 (docs/plans/website-hero-and-urgency.md).
 // The store server (web/app/api/media/sign) checks the shared secret and hands back a 5-minute link for one file;
 // the file itself never passes through the store or Supabase. Rules shared with the server: web/lib/media-core.ts.
-import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MAX_IMAGE_SIDE, fitWithin } from '../../web/lib/media-core';
+import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MAX_IMAGE_SIDE, fitWithin, type UploadFolder } from '../../web/lib/media-core';
 import { getStoreLink } from './web';
 
 export interface UploadedMedia {
@@ -65,6 +65,7 @@ export async function uploadWebMedia(
   file: File,
   allow: 'IMAGE' | 'VIDEO' | 'BOTH' = 'BOTH',
   onProgress?: (pct: number) => void,
+  folder: UploadFolder = 'hero',
 ): Promise<UploadedMedia> {
   const problem = checkMediaFile(file, allow);
   if (problem) throw new Error(problem);
@@ -80,7 +81,7 @@ export async function uploadWebMedia(
     res = await fetch(`${siteUrl}/api/media/sign`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret, contentType, size: body.size }),
+      body: JSON.stringify({ secret, contentType, size: body.size, folder }),
     });
   } catch {
     throw new Error('Could not reach the website. Check the connection.');

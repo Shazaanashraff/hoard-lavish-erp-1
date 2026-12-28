@@ -8,6 +8,10 @@ import type { SupabaseErrorLike } from './shared';
 import { heroToData, normalizeHero, validateHero, type HomeHero } from '../../web/lib/hero-core';
 import { DEFAULT_OFFER_BANNER, normalizeOfferBanner, offerBannerPlacement, offerBannerToData, validateOfferBanner, type OfferBannerData } from '../../web/lib/offer-banner-core';
 import { parseUrgencyLeft } from '../../web/lib/catalog-core';
+import {
+  categoryProblem, detailsWithRows, displayDetails, duplicateSlugMessage, mediaPositions, mediaProblem, pageProblem,
+  type CategoryFields, type PageFields, type PageMedia,
+} from '../../web/lib/product-page-core';
 
 /** True when the error means the web_* tables / RPCs don't exist on this database yet. */
 export function isWebStoreMissing(err: unknown): boolean {
@@ -357,4 +361,184 @@ export async function refreshStoreCache(tags: string[] = ['catalog']): Promise<b
 
 export function forgetStoreLink(): void {
   cachedStoreLink = null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Product pages: the text, prices, photos and categories of one website product (web_product_groups,
+// web_media, web_collection_items) and the categories themselves (web_collections). Rules live in
+// web/lib/product-page-core.ts. Shop devices write these tables directly (migration 025's RLS).
+// ---------------------------------------------------------------------------------------------
+export interface WebGroupSummary {
+  id: string;
+  title: string;
+  slug: string;
+  isPublished: boolean;
+  photos: number;
+}
+
+/** groupId → what the Products tab shows about the page (live or hidden, how many photos). */
+export async function fetchWebGroupSummaries(): Promise<Record<string, WebGroupSummary>> {
+  const [{ data: groups, error }, { data: media, error: e2 }] = await Promise.all([
+    supabase.from('web_product_groups').select('id, title, slug, is_published'),
+    supabase.from('web_media').select('group_id'),
+  ]);
+  if (error) throw error;
+  if (e2) throw e2;
+  const photos = new Map<string, number>();
+  for (const m of (media ?? []) as { group_id: string }[]) photos.set(m.group_id, (photos.get(m.group_id) ?? 0) + 1);
+  const out: Record<string, WebGroupSummary> = {};
+  for (const g of (groups ?? []) as { id: string; title: string; slug: string; is_published: boolean }[]) {
+    out[g.id] = { id: g.id, title: g.title, slug: g.slug, isPublished: g.is_published, photos: photos.get(g.id) ?? 0 };
+  }
+  return out;
+}
+
+export interface WebGroupPage {
+  fields: PageFields;
+  media: PageMedia[];
+  categoryIds: string[];
+  /** The stored details object, so settings in it (like "Only N left") survive a save */
+  rawDetails: Record<string, unknown>;
+}
+
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v));
+
+export async function fetchWebGroupPage(groupId: string): Promise<WebGroupPage> {
+  const [{ data: g, error }, { data: media, error: e2 }, { data: items, error: e3 }] = await Promise.all([
+    supabase.from('web_product_groups')
+      .select('title, slug, section, description, details, web_price, compare_at_price, sort, is_published')
+      .eq('id', groupId).single(),
+    supabase.from('web_media').select('id, color, kind, url, poster_url, alt, position').eq('group_id', groupId)
+      .order('color', { nullsFirst: true }).order('position'),
+    supabase.from('web_collection_items').select('collection_id').eq('group_id', groupId),
+  ]);
+  if (error) throw error;
+  if (e2) throw e2;
+  if (e3) throw e3;
+  const rawDetails = ((g.details ?? {}) as Record<string, unknown>);
+  return {
+    fields: {
+      title: g.title ?? '',
+      slug: g.slug ?? '',
+      section: (g.section ?? 'CLOTHING') as PageFields['section'],
+      description: g.description ?? '',
+      webPrice: numOrNull(g.web_price),
+      compareAtPrice: numOrNull(g.compare_at_price),
+      sort: Number(g.sort ?? 0),
+      isPublished: !!g.is_published,
+      details: displayDetails(rawDetails),
+    },
+    media: ((media ?? []) as { id: string; color: string | null; kind: 'IMAGE' | 'VIDEO'; url: string; poster_url: string | null; alt: string | null }[])
+      .map(m => ({ id: m.id, color: m.color, kind: m.kind, url: m.url, posterUrl: m.poster_url, alt: m.alt ?? '' })),
+    categoryIds: ((items ?? []) as { collection_id: string }[]).map(i => i.collection_id),
+    rawDetails,
+  };
+}
+
+/**
+ * Save the whole page: its fields, its photo list (photos taken out are deleted, the rest stored in the order shown)
+ * and which categories it is in. Reads the details again first so an "Only N left" number set meanwhile is kept.
+ */
+export async function saveWebGroupPage(groupId: string, page: { fields: PageFields; media: PageMedia[]; categoryIds: string[] }): Promise<void> {
+  const problem = pageProblem(page.fields) ?? mediaProblem(page.media);
+  if (problem) throw new Error(problem);
+
+  const { data: cur, error: e0 } = await supabase.from('web_product_groups').select('details').eq('id', groupId).single();
+  if (e0) throw e0;
+  const f = page.fields;
+  const { error: e1 } = await supabase.from('web_product_groups').update({
+    title: f.title.trim(),
+    slug: f.slug,
+    section: f.section,
+    description: f.description.trim(),
+    web_price: f.webPrice,
+    compare_at_price: f.compareAtPrice,
+    sort: f.sort,
+    is_published: f.isPublished,
+    details: detailsWithRows(cur?.details, f.details),
+    updated_at: new Date().toISOString(),
+  }).eq('id', groupId);
+  if (e1) { const dup = duplicateSlugMessage(e1, 'page'); throw dup ? new Error(dup) : e1; }
+
+  // Photos: delete what was removed, update what stayed, add what is new.
+  const { data: existing, error: e2 } = await supabase.from('web_media').select('id').eq('group_id', groupId);
+  if (e2) throw e2;
+  const keep = new Set(page.media.filter(m => m.id).map(m => m.id as string));
+  const gone = ((existing ?? []) as { id: string }[]).map(r => r.id).filter(id => !keep.has(id));
+  if (gone.length) {
+    const { error } = await supabase.from('web_media').delete().in('id', gone);
+    if (error) throw error;
+  }
+  const positions = mediaPositions(page.media);
+  for (let i = 0; i < page.media.length; i++) {
+    const m = page.media[i];
+    const row = { group_id: groupId, color: m.color, kind: m.kind, url: m.url.trim(), poster_url: m.posterUrl, alt: m.alt.trim(), position: positions[i] };
+    const { error } = m.id
+      ? await supabase.from('web_media').update(row).eq('id', m.id)
+      : await supabase.from('web_media').insert(row);
+    if (error) throw error;
+  }
+
+  // Categories: leave the ones it stays in (keeps their order), drop the rest, add new ones at the end.
+  const { data: items, error: e3 } = await supabase.from('web_collection_items').select('collection_id').eq('group_id', groupId);
+  if (e3) throw e3;
+  const had = new Set(((items ?? []) as { collection_id: string }[]).map(i => i.collection_id));
+  const want = new Set(page.categoryIds);
+  const drop = [...had].filter(id => !want.has(id));
+  if (drop.length) {
+    const { error } = await supabase.from('web_collection_items').delete().eq('group_id', groupId).in('collection_id', drop);
+    if (error) throw error;
+  }
+  for (const cid of [...want].filter(id => !had.has(id))) {
+    const { count } = await supabase.from('web_collection_items').select('group_id', { count: 'exact', head: true }).eq('collection_id', cid);
+    const { error } = await supabase.from('web_collection_items').insert({ collection_id: cid, group_id: groupId, position: count ?? 0 });
+    if (error) throw error;
+  }
+}
+
+/** Show or hide one product page on the website (its colours keep their own "On website" ticks). */
+export async function setWebGroupPublished(groupId: string, published: boolean): Promise<void> {
+  const { error } = await supabase.from('web_product_groups')
+    .update({ is_published: published, updated_at: new Date().toISOString() }).eq('id', groupId);
+  if (error) throw error;
+}
+
+export interface WebCategory extends CategoryFields {
+  id: string;
+  products: number;
+}
+
+export async function fetchWebCategories(): Promise<WebCategory[]> {
+  const { data, error } = await supabase.from('web_collections')
+    .select('id, slug, title, description, image_url, is_published, show_in_menu, sort, web_collection_items(group_id)')
+    .order('sort').order('title');
+  if (error) throw error;
+  return ((data ?? []) as unknown as {
+    id: string; slug: string; title: string; description: string; image_url: string | null; is_published: boolean;
+    show_in_menu: boolean; sort: number; web_collection_items: { group_id: string }[] | null;
+  }[]).map(c => ({
+    id: c.id, slug: c.slug, title: c.title, description: c.description ?? '', imageUrl: c.image_url,
+    isPublished: c.is_published, showInMenu: c.show_in_menu, sort: c.sort ?? 0, products: c.web_collection_items?.length ?? 0,
+  }));
+}
+
+/** Add (no id) or change a category. Returns its id. */
+export async function saveWebCategory(c: CategoryFields): Promise<string> {
+  const problem = categoryProblem(c);
+  if (problem) throw new Error(problem);
+  const row = {
+    title: c.title.trim(), slug: c.slug, description: c.description.trim(), image_url: c.imageUrl || null,
+    is_published: c.isPublished, show_in_menu: c.showInMenu, sort: c.sort, updated_at: new Date().toISOString(),
+  };
+  const res = c.id
+    ? await supabase.from('web_collections').update(row).eq('id', c.id).select('id').single()
+    : await supabase.from('web_collections').insert(row).select('id').single();
+  if (res.error) { const dup = duplicateSlugMessage(res.error, 'category'); throw dup ? new Error(dup) : res.error; }
+  return (res.data as { id: string }).id;
+}
+
+/** Delete a category. Its products stay on the website; they just leave this category. */
+export async function deleteWebCategory(id: string): Promise<void> {
+  const { error } = await supabase.from('web_collections').delete().eq('id', id);
+  if (error) throw error;
 }

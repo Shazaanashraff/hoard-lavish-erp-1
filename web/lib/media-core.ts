@@ -17,6 +17,15 @@ const EXT: Record<string, string> = {
   'video/webm': 'webm',
 };
 
+/** Where an upload lives in the bucket: banner media, product photos, category pictures. */
+export const UPLOAD_FOLDERS = ['hero', 'products', 'categories'] as const;
+export type UploadFolder = (typeof UPLOAD_FOLDERS)[number];
+
+/** Anything that isn't a known folder name becomes 'hero' (the original behaviour). */
+export function uploadFolder(v: unknown): UploadFolder {
+  return typeof v === 'string' && (UPLOAD_FOLDERS as readonly string[]).includes(v) ? (v as UploadFolder) : 'hero';
+}
+
 export type UploadPlan =
   | { ok: true; key: string; contentType: string; kind: 'IMAGE' | 'VIDEO' }
   | { ok: false; error: string };
@@ -32,6 +41,7 @@ export function planUpload(
   input: { contentType: unknown; size: unknown },
   random: string,
   date: string,
+  folder: UploadFolder = 'hero',
 ): UploadPlan {
   const type = typeof input.contentType === 'string' ? input.contentType.toLowerCase().trim() : '';
   const size = typeof input.size === 'number' ? input.size : Number.NaN;
@@ -42,7 +52,7 @@ export function planUpload(
   const max = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
   if (size > max) return { ok: false, error: `That ${isVideo ? 'video' : 'image'} is too big. The limit is ${mb(max)}.` };
   if (!/^[a-z0-9]{8,32}$/.test(random) || !/^\d{8}$/.test(date)) return { ok: false, error: 'Could not name the file.' };
-  return { ok: true, key: `hero/${date}-${random}.${ext}`, contentType: type, kind: isVideo ? 'VIDEO' : 'IMAGE' };
+  return { ok: true, key: `${uploadFolder(folder)}/${date}-${random}.${ext}`, contentType: type, kind: isVideo ? 'VIDEO' : 'IMAGE' };
 }
 
 /** `https://media.example.com` + `hero/x.jpg` → the public link, tolerating a trailing slash in the base. */

@@ -89,7 +89,7 @@ export function Loader() {
       const enter = inn(clamp((t - T.enter) / T.enterFor));
       const cam = walk * g.stop + enter * (P - 120);
       if (scene.current) scene.current.style.transform = `translateZ(${cam}px)`;
-      if (leaf.current) leaf.current.style.transform = `rotateY(${out(clamp((t - T.open) / T.openFor)) * 96}deg)`;
+      if (leaf.current) leaf.current.style.transform = `rotateY(${out(clamp((t - T.open) / T.openFor)) * 78}deg)`;
       if (count.current) count.current.textContent = String(Math.round(walk * 100)).padStart(3, '0');
       // hide the wall segments that have passed the camera
       for (let i = 0; i < 2 * M; i++) {

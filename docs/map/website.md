@@ -111,7 +111,10 @@ disagree, **the code wins**: fix the doc in the same change.
 - **Loader** (`components/loader.tsx` + the `.ld*` CSS): about 4.6 s, drawn in code. A hallway in thin black lines
   (wall segments whose top/bottom borders are the ceiling and floor lines) with 18 photos hung as posters on both walls;
   the camera walks toward a cartoon shop door (SVG outline, OPEN sign, Hoard Lavish sign above) while a counter at the
-  bottom runs to 100, the door swings open and the camera walks through as the screen fades into the page. Real CSS 3D:
+  bottom runs to 100. Posters are hinged at their near edge and turned out from the wall so they face you. The door
+  swings open with a small overshoot; from then the doorway is a hole in the loader (an evenodd clip-path worked out
+  each frame from the door's projected position), so the real home page shows through it, and walking through makes
+  the hole fill the screen. The door leaf is drawn on its own layer (`.ld-fg`) above the loader so the hole doesn't cut it. Real CSS 3D:
   only the scene's translateZ changes per frame; wall segments behind the camera are hidden. `?loader` on `/` replays
   it, `?loader&slow` plays it five times slower.
 - **Brand strip** (`components/brand-strip.tsx`): endless strip of brand names. Source: `web_content_blocks` placement
@@ -291,7 +294,7 @@ disagree, **the code wins**: fix the doc in the same change.
 
 - 2026-12-13 uncommitted — initial documentation (groundwork: migration 025, store scaffold, POS Website shell).
 - 2026-12-20 feat/website-and-owner-pwa — store pages, checkout, SMS sign-in, PayHere, POS order lifecycle, Settings editor, new-order alert, held-for-web counts; 025 applied live.
-- 2026-12-28 feat/offer-motion — loader rebuilt as the photo corridor (Dribbble reference), then as a poster hallway ending at a drawn shop door (his ask); order receipt email via Resend (off until keys are set); info page wording from the Shopify store in docs/website/page-copy-drafts.md.
+- 2026-12-28 feat/offer-motion — loader rebuilt as the photo corridor (Dribbble reference), then as a poster hallway ending at a drawn shop door that opens onto the real page (his asks); order receipt email via Resend (off until keys are set); info page wording from the Shopify store in docs/website/page-copy-drafts.md.
 - 2026-12-22 feat/offer-motion — slide-in bag, collection filters, recently viewed, loyalty pop-up, GA4/Clarity tags, brand icon + share picture, preview-only Flow photos, build runs `flow:scan`. No migration.
 - 2026-12-20 claude/pensive-pascal-nhjlau — POS-editable home banner (image/video, carousel, R2 upload) and the admin "Only N left" number under products. No migration.
 

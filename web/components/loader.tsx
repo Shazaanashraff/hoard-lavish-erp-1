@@ -6,8 +6,8 @@ import { Logo } from './logo';
 /**
  * First-visit loader on Home (once per browser session), about 4.6 seconds, drawn in code.
  * A hallway drawn in thin black lines, with photos hung as posters on both walls. We walk down it toward a
- * cartoon-style shop door at the far end while a counter runs to 100; the door swings open, we walk through it,
- * and the page opens behind.
+ * cartoon-style shop door at the far end while a counter runs to 100. The door swings open (with a little overshoot),
+ * the real home page shows through the doorway, and we walk through it into the page.
  *
  * The hallway is real 3D (CSS perspective): walls, posters and the end wall are placed once, and only the camera
  * moves (one translateZ on the scene per frame). Wall segments that pass behind the camera are hidden, because
@@ -15,7 +15,7 @@ import { Logo } from './logo';
  * An inline script in the layout decides before paint whether it shows (html[data-loader]); this runs it.
  * Add ?loader to the Home URL to see it again in the same session; ?loader&slow plays it five times slower.
  */
-const T0 = { walk: 3000, open: 2850, openFor: 650, enter: 3350, enterFor: 950, rush: 3000, out: 3800, release: 4400, gone: 4600 };
+const T0 = { walk: 3000, open: 3000, openFor: 900, enter: 3550, enterFor: 1000, rush: 3000, release: 4550, gone: 4600 };
 
 // Posters, in the order you pass them, left wall first.
 const PHOTOS = [
@@ -32,6 +32,8 @@ const Z0 = 500;            // px: near end of the hallway, in front of the camer
 const ease = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
 const out = (p: number) => 1 - Math.pow(1 - p, 3);
 const inn = (p: number) => p * p * p;
+// a cartoon swing: past the stop, then settles back
+const back = (p: number) => { const c = 1.9; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
 const clamp = (p: number) => Math.max(0, Math.min(1, p));
 
 export function Loader() {
@@ -41,6 +43,9 @@ export function Loader() {
   const segs = useRef<(HTMLDivElement | null)[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const leaf = useRef<HTMLDivElement>(null);
+  const fg = useRef<HTMLDivElement>(null);
+  const fgScene = useRef<HTMLDivElement>(null);
+  const fgEnd = useRef<HTMLDivElement>(null);
   const [gone, setGone] = useState(false);
 
   useEffect(() => {
@@ -53,7 +58,8 @@ export function Loader() {
     el.style.setProperty('--k', String(k));
 
     // Size the hallway to the screen. Recomputed if the window changes size.
-    let g = { vw: 0, vh: 0, S: 0, Lz: 0, stop: 0 };
+    let g = { vw: 0, vh: 0, S: 0, Lz: 0, stop: 0, Hw: 0, dw: 0, inH: 0 };
+    const setv = (n: string, v: string) => { el.style.setProperty(n, v); fg.current?.style.setProperty(n, v); };
     const place = () => {
       const vw = innerWidth, vh = innerHeight, phone = vw < 768;
       const W = phone ? vw * 0.36 : Math.min(vw * 0.3, 560);   // half the hallway's width
@@ -61,22 +67,25 @@ export function Loader() {
       const S = phone ? 300 : 380;                              // length of one wall segment
       const Lz = M * S - Z0;                                    // distance from the start to the door
       const ph = Hw * 0.36, pw = ph * 0.75;                     // poster size
-      g = { vw, vh, S, Lz, stop: Lz + 60 };
-      el.style.setProperty('--hw', `${Hw}px`);
-      el.style.setProperty('--seg', `${S}px`);
-      el.style.setProperty('--pw', `${pw}px`);
-      el.style.setProperty('--ph', `${ph}px`);
-      el.style.setProperty('--ww', `${W * 2}px`);
+      const dh0 = Hw * 0.74;
+      g = { vw, vh, S, Lz, stop: Lz + 60, Hw, dw: dh0 / 2, inH: dh0 * 1.06 - (dh0 / 2) * 0.06 };
+      setv('--hw', `${Hw}px`);
+      setv('--seg', `${S}px`);
+      setv('--pw', `${pw}px`);
+      setv('--ph', `${ph}px`);
+      setv('--ww', `${W * 2}px`);
       const dh = Hw * 0.74;
-      el.style.setProperty('--dh', `${dh}px`);
-      el.style.setProperty('--dw', `${dh / 2}px`);
+      setv('--dh', `${dh}px`);
+      setv('--dw', `${dh / 2}px`);
       segs.current.forEach((s, i) => {
         if (!s) return;
         const side = i < M ? -1 : 1, j = i % M;
         const zc = Z0 - S * (j + 0.5);
         s.style.transform = `translate(-50%, -50%) translate3d(${side * W}px, 0, ${zc}px) rotateY(${side < 0 ? 90 : -90}deg)`;
       });
-      if (end.current) end.current.style.transform = `translate(-50%, -50%) translate3d(0, 0, ${-Lz}px)`;
+      const endT = `translate(-50%, -50%) translate3d(0, 0, ${-Lz}px)`;
+      if (end.current) end.current.style.transform = endT;
+      if (fgEnd.current) fgEnd.current.style.transform = endT;
     };
     place();
 
@@ -87,10 +96,22 @@ export function Loader() {
       const t = now - t0;
       const walk = ease(clamp(t / T.walk));
       const enter = inn(clamp((t - T.enter) / T.enterFor));
-      const cam = walk * g.stop + enter * (P - 120);
-      if (scene.current) scene.current.style.transform = `translateZ(${cam}px)`;
-      if (leaf.current) leaf.current.style.transform = `rotateY(${out(clamp((t - T.open) / T.openFor)) * 78}deg)`;
+      const cam = walk * g.stop + enter * (P - 90);
+      const tf = `translateZ(${cam}px)`;
+      if (scene.current) scene.current.style.transform = tf;
+      if (fgScene.current) fgScene.current.style.transform = tf;
+      const op = clamp((t - T.open) / T.openFor);
+      if (leaf.current) leaf.current.style.transform = `rotateY(${back(op) * 74}deg)`;
       if (count.current) count.current.textContent = String(Math.round(walk * 100)).padStart(3, '0');
+      // Once the door starts to open, the doorway is a hole in the loader: the real home page shows through it, and
+      // walking through makes the hole fill the screen. The door leaf sits on its own layer above, so it stays drawn.
+      if (t >= T.open) {
+        const zr = cam - g.Lz, sc = P / Math.max(1, P - zr), cx = g.vw / 2, cy = g.vh / 2;
+        const x0 = cx - (g.dw / 2) * sc, x1 = cx + (g.dw / 2) * sc;
+        const y0 = cy + (g.Hw / 2 - g.inH) * sc, y1 = cy + (g.Hw / 2) * sc;
+        el.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x0}px ${y0}px, ${x1}px ${y0}px, ${x1}px ${y1}px, ${x0}px ${y1}px, ${x0}px ${y0}px)`;
+        if (fg.current) fg.current.style.opacity = String(1 - clamp((zr - 420) / 200));
+      }
       // hide the wall segments that have passed the camera
       for (let i = 0; i < 2 * M; i++) {
         const s = segs.current[i];
@@ -104,7 +125,6 @@ export function Loader() {
 
     const timers = [
       window.setTimeout(() => { el.dataset.stage = 'rush'; }, T.rush),
-      window.setTimeout(() => { el.dataset.stage = 'out'; }, T.out),
       window.setTimeout(() => html.removeAttribute('data-loader'), T.release),
       window.setTimeout(() => setGone(true), T.gone),
     ];
@@ -113,7 +133,20 @@ export function Loader() {
 
   if (gone) return null;
   const half = PHOTOS.length / 2;
+  const leafSvg = (
+    <svg viewBox="0 0 100 200" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="1.5" y="1.5" width="97" height="197" rx="3" fill="var(--color-cream)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <rect x="15" y="16" width="70" height="66" rx="5" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <rect x="15" y="100" width="70" height="84" rx="5" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <circle cx="84" cy="94" r="4.5" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <path d="M36 34 L50 24 L64 34" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <rect x="30" y="34" width="40" height="18" rx="2.5" fill="var(--color-cream)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <text x="50" y="46.5" textAnchor="middle" fontSize="9" letterSpacing="1.6" fill="currentColor" stroke="none"
+        style={{ fontFamily: 'var(--font-mono, ui-monospace, monospace)' }}>OPEN</text>
+    </svg>
+  );
   return (
+    <>
     <div ref={ref} className="ld" data-stage="in" aria-hidden>
       <div ref={scene} className="ld-scene">
         {Array.from({ length: 2 * M }, (_, i) => {
@@ -134,18 +167,7 @@ export function Loader() {
           <div className="ld-sign"><Logo className="text-[10px] md:text-[12px]" /></div>
           <div className="ld-frame">
             <div className="ld-way" />
-            <div ref={leaf} className="ld-leaf">
-              <svg viewBox="0 0 100 200" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="1.5" y="1.5" width="97" height="197" rx="3" fill="var(--color-cream)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-                <rect x="15" y="16" width="70" height="66" rx="5" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-                <rect x="15" y="100" width="70" height="84" rx="5" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-                <circle cx="84" cy="94" r="4.5" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-                <path d="M36 34 L50 24 L64 34" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-                <rect x="30" y="34" width="40" height="18" rx="2.5" fill="var(--color-cream)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-                <text x="50" y="46.5" textAnchor="middle" fontSize="9" letterSpacing="1.6" fill="currentColor" stroke="none"
-                  style={{ fontFamily: 'var(--font-mono, ui-monospace, monospace)' }}>OPEN</text>
-              </svg>
-            </div>
+            <div className="ld-leaf ld-leaf-ghost" />
           </div>
         </div>
       </div>
@@ -156,5 +178,16 @@ export function Loader() {
       </div>
       <div className="ld-mid"><span ref={count} className="count">000</span></div>
     </div>
+    {/* the door leaf, on a layer of its own above the loader so the doorway hole doesn't cut it away */}
+    <div ref={fg} className="ld-fg" aria-hidden>
+      <div ref={fgScene} className="ld-scene">
+        <div ref={fgEnd} className="ld-end">
+          <div className="ld-frame">
+            <div ref={leaf} className="ld-leaf">{leafSvg}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </>
   );
 }

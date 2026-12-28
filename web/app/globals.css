@@ -158,11 +158,14 @@ html[data-loader] .w > span, html[data-loader] .in, html[data-loader] .kb { anim
 .ld-scene { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
 /* one stretch of wall: its top and bottom borders are the ceiling and floor lines */
 .ld-seg { position: absolute; left: 50%; top: 50%; width: calc(var(--seg) + 1px); height: var(--hw);
-  border-block: 1.5px solid var(--color-ink); display: flex; align-items: center; }
+  border-block: 1.5px solid var(--color-ink); display: flex; align-items: center; transform-style: preserve-3d; }
 .ld-seg[data-side='l'] { justify-content: flex-start; padding-left: calc(var(--seg) * .3); }
 .ld-seg[data-side='r'] { justify-content: flex-end; padding-right: calc(var(--seg) * .3); }
 .ld-post { width: var(--pw); height: var(--ph); padding: calc(var(--pw) * .06); background: #FBF8F2;
-  border: 1.5px solid var(--color-ink); box-shadow: 3px 4px 0 rgba(26,26,26,.08); transform: translateY(-6%); }
+  border: 1.5px solid var(--color-ink); box-shadow: 3px 4px 0 rgba(26,26,26,.08); }
+/* each poster is hinged at its near edge and turned out from the wall, so it faces you as you walk up */
+.ld-seg[data-side='l'] .ld-post { transform-origin: 0 50%; transform: translateY(-6%) rotateY(-36deg); }
+.ld-seg[data-side='r'] .ld-post { transform-origin: 100% 50%; transform: translateY(-6%) rotateY(36deg); }
 .ld-post > span { display: block; width: 100%; height: 100%; background: #E7E1D5; overflow: hidden; }
 .ld-post img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
 
@@ -176,6 +179,10 @@ html[data-loader] .w > span, html[data-loader] .in, html[data-loader] .kb { anim
 .ld-way { position: absolute; inset: calc(var(--dw) * .06) calc(var(--dw) * .06) 0;
   background: radial-gradient(ellipse at 50% 60%, #fff 0%, #FDFBF6 60%, #F7F2EA 100%); }
 .ld-leaf { position: relative; width: 100%; height: 100%; transform-origin: 0 50%; }
+.ld-fg { display: none; }
+html[data-loader] .ld-fg { display: block; position: fixed; inset: 0; z-index: 61; pointer-events: none; color: var(--color-ink);
+  perspective: 820px; perspective-origin: 50% 50%; }
+.ld-fg .ld-end, .ld-fg .ld-frame { border-color: transparent; }
 .ld-leaf svg { display: block; width: 100%; height: 100%; }
 
 .ld-top { position: absolute; inset-inline: 20px; top: 22px; display: flex; align-items: center; justify-content: space-between;

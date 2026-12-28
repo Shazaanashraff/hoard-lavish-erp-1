@@ -4,19 +4,20 @@ import { useEffect, useRef, useState } from 'react';
 import { Logo } from './logo';
 
 /**
- * First-visit loader on Home (once per browser session), about 4.2 seconds, drawn in code.
- * Motion taken frame by frame from the Dribbble "Per Appelgren" shot: a corridor of photos on two walls that meet at a
- * vanishing point in the middle of the screen. The photos stream out of the distance toward the viewer and pass the
- * camera at the edges, while a counter runs to 100 in the middle. At 100 the stream speeds up, the photos rush past
- * and the page opens behind it.
+ * First-visit loader on Home (once per browser session), about 4.6 seconds, drawn in code.
+ * A hallway drawn in thin black lines, with photos hung as posters on both walls. We walk down it toward a
+ * cartoon-style shop door at the far end while a counter runs to 100; the door swings open, we walk through it,
+ * and the page opens behind.
  *
- * Positions are set per frame (requestAnimationFrame), not by CSS keyframes, so the stream is continuous.
+ * The hallway is real 3D (CSS perspective): walls, posters and the end wall are placed once, and only the camera
+ * moves (one translateZ on the scene per frame). Wall segments that pass behind the camera are hidden, because
+ * browsers draw planes that cross the camera badly.
  * An inline script in the layout decides before paint whether it shows (html[data-loader]); this runs it.
  * Add ?loader to the Home URL to see it again in the same session; ?loader&slow plays it five times slower.
  */
-const T0 = { count: 2800, rush: 2900, release: 3500, gone: 4200 };
+const T0 = { walk: 3000, open: 2850, openFor: 650, enter: 3350, enterFor: 950, rush: 3000, out: 3800, release: 4400, gone: 4600 };
 
-// Photos for the corridor, in the order they appear. Cut-outs and stock photos both sit on a tinted card.
+// Posters, in the order you pass them, left wall first.
 const PHOTOS = [
   '/preview/shirt-mustard.webp', '/offers/walking.webp', '/preview/shirt-sky-blue.webp', '/offers/rack.webp',
   '/models/outfit-o2.webp', '/preview/shirt-dark-olive.webp', '/offers/folded-shirts.webp', '/preview/shirt-khaki.webp',
@@ -24,15 +25,22 @@ const PHOTOS = [
   '/preview/shirt-stone.webp', '/offers/look-back.webp', '/preview/shirt-olive.webp', '/offers/flat-lay.webp',
   '/models/outfit-o7.webp', '/offers/stool.webp',
 ];
-const N = PHOTOS.length;
-const FAR = -2600;   // px: where a photo first appears
-const NEAR = 520;    // px: where it has passed the camera
-const LAP = 3000;    // ms for one photo to travel the corridor at cruising speed
+const M = 10;              // wall segments per side; posters hang on segments 1..9
+const P = 820;             // must match the perspective in globals.css
+const Z0 = 500;            // px: near end of the hallway, in front of the camera at the start
+
+const ease = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const out = (p: number) => 1 - Math.pow(1 - p, 3);
+const inn = (p: number) => p * p * p;
+const clamp = (p: number) => Math.max(0, Math.min(1, p));
 
 export function Loader() {
   const ref = useRef<HTMLDivElement>(null);
+  const scene = useRef<HTMLDivElement>(null);
   const count = useRef<HTMLSpanElement>(null);
-  const cards = useRef<(HTMLDivElement | null)[]>([]);
+  const segs = useRef<(HTMLDivElement | null)[]>([]);
+  const end = useRef<HTMLDivElement>(null);
+  const leaf = useRef<HTMLDivElement>(null);
   const [gone, setGone] = useState(false);
 
   useEffect(() => {
@@ -41,79 +49,112 @@ export function Loader() {
     try { sessionStorage.setItem('hl_seen', '1'); } catch { /* private mode */ }
     const el = ref.current!;
     const k = /[?&]slow/.test(location.search) ? 5 : 1;
-    const T = { count: T0.count * k, rush: T0.rush * k, release: T0.release * k, gone: T0.gone * k };
+    const T = Object.fromEntries(Object.entries(T0).map(([n, v]) => [n, v * k])) as typeof T0;
     el.style.setProperty('--k', String(k));
-    const timers: number[] = [];
+
+    // Size the hallway to the screen. Recomputed if the window changes size.
+    let g = { vw: 0, vh: 0, S: 0, Lz: 0, stop: 0 };
+    const place = () => {
+      const vw = innerWidth, vh = innerHeight, phone = vw < 768;
+      const W = phone ? vw * 0.36 : Math.min(vw * 0.3, 560);   // half the hallway's width
+      const Hw = vh * (phone ? 0.5 : 0.66);                     // hallway height
+      const S = phone ? 300 : 380;                              // length of one wall segment
+      const Lz = M * S - Z0;                                    // distance from the start to the door
+      const ph = Hw * 0.36, pw = ph * 0.75;                     // poster size
+      g = { vw, vh, S, Lz, stop: Lz + 60 };
+      el.style.setProperty('--hw', `${Hw}px`);
+      el.style.setProperty('--seg', `${S}px`);
+      el.style.setProperty('--pw', `${pw}px`);
+      el.style.setProperty('--ph', `${ph}px`);
+      el.style.setProperty('--ww', `${W * 2}px`);
+      const dh = Hw * 0.74;
+      el.style.setProperty('--dh', `${dh}px`);
+      el.style.setProperty('--dw', `${dh / 2}px`);
+      segs.current.forEach((s, i) => {
+        if (!s) return;
+        const side = i < M ? -1 : 1, j = i % M;
+        const zc = Z0 - S * (j + 0.5);
+        s.style.transform = `translate(-50%, -50%) translate3d(${side * W}px, 0, ${zc}px) rotateY(${side < 0 ? 90 : -90}deg)`;
+      });
+      if (end.current) end.current.style.transform = `translate(-50%, -50%) translate3d(0, 0, ${-Lz}px)`;
+    };
+    place();
+
     let raf = 0;
-    let pos = 0.35;          // how far along the corridor the stream is (in laps), so it starts already filled
-    let last = performance.now();
-    const t0 = last;
-
-    // Each photo keeps its wall (left or right), height and slight tilt; only its depth changes.
-    const layout = PHOTOS.map((_, i) => ({
-      side: i % 2 === 0 ? -1 : 1,
-      y: ((i * 37) % 11 - 5) * 0.9,          // svh, small up and down variation
-      lean: ((i * 53) % 7 - 3) * 0.6,         // degrees of extra turn so the walls aren't too regular
-      off: i / N,
-    }));
-
+    const t0 = performance.now();
     const frame = (now: number) => {
+      if (innerWidth !== g.vw || innerHeight !== g.vh) place();
       const t = now - t0;
-      const dt = Math.min(64, now - last);
-      last = now;
-      // cruising speed, then the rush at 100: up to 5x faster
-      const rush = t < T.rush ? 1 : 1 + Math.min(4, ((t - T.rush) / (450 * k)) ** 2 * 4);
-      pos += (dt / (LAP * k)) * rush;
-
-      const p = Math.min(1, t / T.count);
-      const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-      if (count.current) count.current.textContent = String(Math.round(e * 100)).padStart(3, '0');
-
-      const vw = innerWidth;
-      const vh = innerHeight;
-      const wall = vw * (vw < 768 ? 0.27 : 0.3);
-      for (let i = 0; i < N; i++) {
-        const c = cards.current[i];
-        if (!c) continue;
-        const L = layout[i]!;
-        const d = (pos + L.off) % 1;                 // 0 = far end, 1 = past the camera
-        const z = FAR + d * (NEAR - FAR);
-        const fade = Math.min(1, d / 0.16);          // comes out of the haze at the far end
-        c.style.transform =
-          `translate(-50%, -50%) translate3d(${L.side * wall}px, ${(L.y * vh) / 100}px, ${z}px) rotateY(${-L.side * (34 + L.lean)}deg)`;
-        c.style.opacity = String(fade);
-        c.style.zIndex = String(Math.round(d * 100));
+      const walk = ease(clamp(t / T.walk));
+      const enter = inn(clamp((t - T.enter) / T.enterFor));
+      const cam = walk * g.stop + enter * (P - 120);
+      if (scene.current) scene.current.style.transform = `translateZ(${cam}px)`;
+      if (leaf.current) leaf.current.style.transform = `rotateY(${out(clamp((t - T.open) / T.openFor)) * 96}deg)`;
+      if (count.current) count.current.textContent = String(Math.round(walk * 100)).padStart(3, '0');
+      // hide the wall segments that have passed the camera
+      for (let i = 0; i < 2 * M; i++) {
+        const s = segs.current[i];
+        if (!s) continue;
+        const near = Z0 - g.S * (i % M) + cam;
+        s.style.visibility = near > P - 60 ? 'hidden' : 'visible';
       }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
 
-    timers.push(window.setTimeout(() => { el.dataset.stage = 'rush'; }, T.rush));
-    timers.push(window.setTimeout(() => html.removeAttribute('data-loader'), T.release));
-    timers.push(window.setTimeout(() => setGone(true), T.gone));
+    const timers = [
+      window.setTimeout(() => { el.dataset.stage = 'rush'; }, T.rush),
+      window.setTimeout(() => { el.dataset.stage = 'out'; }, T.out),
+      window.setTimeout(() => html.removeAttribute('data-loader'), T.release),
+      window.setTimeout(() => setGone(true), T.gone),
+    ];
     return () => { cancelAnimationFrame(raf); timers.forEach(clearTimeout); };
   }, []);
 
   if (gone) return null;
+  const half = PHOTOS.length / 2;
   return (
     <div ref={ref} className="ld" data-stage="in" aria-hidden>
-      <div className="ld-scene">
-        {PHOTOS.map((src, i) => (
-          <div key={src} ref={n => { cards.current[i] = n; }} className="ld-p" style={{ opacity: 0 }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt="" decoding="async" />
+      <div ref={scene} className="ld-scene">
+        {Array.from({ length: 2 * M }, (_, i) => {
+          const side = i < M ? 'l' : 'r', j = i % M;
+          const src = j > 0 ? PHOTOS[(side === 'l' ? 0 : half) + j - 1] : undefined;
+          return (
+            <div key={i} ref={n => { segs.current[i] = n; }} className="ld-seg" data-side={side}>
+              {src && (
+                <div className="ld-post" style={{ marginTop: `${((j * 37) % 5 - 2) * 0.6}%` }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <span><img src={src} alt="" decoding="async" /></span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div ref={end} className="ld-end">
+          <div className="ld-sign"><Logo className="text-[10px] md:text-[12px]" /></div>
+          <div className="ld-frame">
+            <div className="ld-way" />
+            <div ref={leaf} className="ld-leaf">
+              <svg viewBox="0 0 100 200" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="1.5" y="1.5" width="97" height="197" rx="3" fill="var(--color-cream)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                <rect x="15" y="16" width="70" height="66" rx="5" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                <rect x="15" y="100" width="70" height="84" rx="5" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                <circle cx="84" cy="94" r="4.5" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                <path d="M36 34 L50 24 L64 34" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                <rect x="30" y="34" width="40" height="18" rx="2.5" fill="var(--color-cream)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                <text x="50" y="46.5" textAnchor="middle" fontSize="9" letterSpacing="1.6" fill="currentColor" stroke="none"
+                  style={{ fontFamily: 'var(--font-mono, ui-monospace, monospace)' }}>OPEN</text>
+              </svg>
+            </div>
           </div>
-        ))}
+        </div>
       </div>
       <div className="ld-top">
         <span className="mono">Shirts · Pants · Linen</span>
         <Logo className="text-[12px] md:text-[13px]" />
         <span className="mono">Sri Lanka</span>
       </div>
-      <div className="ld-mid">
-        <span ref={count} className="count">000</span>
-        <span className="mono">Linen, made for the heat</span>
-      </div>
+      <div className="ld-mid"><span ref={count} className="count">000</span></div>
     </div>
   );
 }

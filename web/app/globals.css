@@ -145,8 +145,8 @@ html::-webkit-scrollbar { display: none; }
 @media (min-width: 768px) { .mqv-wrap { height: 680px; } }
 
 /* ---------- loader (first visit to Home in a session; an inline script sets html[data-loader]) ----------
- * A corridor of photos on two walls meeting in the middle; they stream toward the viewer while a counter runs to 100,
- * then rush past and the page opens. Positions are set per frame in loader.tsx; timings live there too. */
+ * A hallway drawn in thin black lines with photos hung as posters on both walls; we walk toward a cartoon shop door,
+ * it swings open and we walk through into the page. Geometry and timings live in loader.tsx; it sets the --vars. */
 .ld { display: none; }
 html[data-loader] .ld { display: block; position: fixed; inset: 0; z-index: 60; overflow: hidden; color: var(--color-ink);
   background: var(--color-cream); }
@@ -154,30 +154,48 @@ html[data-loader] body { overflow: hidden; }
 /* Hold the hero's entrance until the loader opens. */
 html[data-loader] .w > span, html[data-loader] .in, html[data-loader] .kb { animation-play-state: paused; }
 
-.ld { perspective: 820px; perspective-origin: 50% 50%; transition: opacity calc(600ms * var(--k, 1)) cubic-bezier(.5,0,.75,0); }
-.ld-scene { position: absolute; inset: 0; transform-style: preserve-3d; }
-.ld-p { position: absolute; left: 50%; top: 50%; width: min(15vw, 26svh); aspect-ratio: 3 / 4; overflow: hidden;
-  background: #E7E1D5; will-change: transform, opacity; backface-visibility: hidden; }
-@media (max-width: 767px) { .ld-p { width: min(30vw, 22svh); } }
-.ld-p img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
+.ld { perspective: 820px; perspective-origin: 50% 50%; transition: opacity calc(600ms * var(--k, 1)) ease; }
+.ld-scene { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
+/* one stretch of wall: its top and bottom borders are the ceiling and floor lines */
+.ld-seg { position: absolute; left: 50%; top: 50%; width: calc(var(--seg) + 1px); height: var(--hw);
+  border-block: 1.5px solid var(--color-ink); display: flex; align-items: center; }
+.ld-seg[data-side='l'] { justify-content: flex-start; padding-left: calc(var(--seg) * .3); }
+.ld-seg[data-side='r'] { justify-content: flex-end; padding-right: calc(var(--seg) * .3); }
+.ld-post { width: var(--pw); height: var(--ph); padding: calc(var(--pw) * .06); background: #FBF8F2;
+  border: 1.5px solid var(--color-ink); box-shadow: 3px 4px 0 rgba(26,26,26,.08); transform: translateY(-6%); }
+.ld-post > span { display: block; width: 100%; height: 100%; background: #E7E1D5; overflow: hidden; }
+.ld-post img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
+
+.ld-end { position: absolute; left: 50%; top: 50%; width: var(--ww); height: var(--hw); border: 1.5px solid var(--color-ink);
+  transform-style: preserve-3d; }
+.ld-sign { position: absolute; left: 50%; bottom: calc(var(--dh) * 1.06 + var(--hw) * .05); transform: translateX(-50%);
+  border: 1.5px solid var(--color-ink); border-radius: 999px; padding: .5em 1.3em; white-space: nowrap; background: var(--color-cream); }
+.ld-frame { position: absolute; left: 50%; bottom: 0; width: calc(var(--dw) * 1.12); height: calc(var(--dh) * 1.06);
+  transform: translateX(-50%); border: 2px solid var(--color-ink); border-bottom: 0; border-radius: 6px 6px 0 0;
+  padding: calc(var(--dw) * .06) calc(var(--dw) * .06) 0; transform-style: preserve-3d; }
+.ld-way { position: absolute; inset: calc(var(--dw) * .06) calc(var(--dw) * .06) 0;
+  background: radial-gradient(ellipse at 50% 60%, #fff 0%, #FDFBF6 60%, #F7F2EA 100%); }
+.ld-leaf { position: relative; width: 100%; height: 100%; transform-origin: 0 50%; }
+.ld-leaf svg { display: block; width: 100%; height: 100%; }
 
 .ld-top { position: absolute; inset-inline: 20px; top: 22px; display: flex; align-items: center; justify-content: space-between;
-  font-size: 10px; letter-spacing: .14em; text-transform: uppercase; animation: ldUp 900ms cubic-bezier(.16,1,.3,1) 100ms backwards; }
+  font-size: 10px; letter-spacing: .14em; text-transform: uppercase; animation: ldUp 900ms cubic-bezier(.16,1,.3,1) 100ms backwards;
+  background: var(--color-cream); }
 @media (min-width: 768px) { .ld-top { inset-inline: 48px; top: 30px; } }
 @media (max-width: 767px) { .ld-top > span.mono { display: none; } .ld-top { justify-content: center; } }
 
-.ld-mid { position: absolute; left: 50%; top: 50%; z-index: 200; isolation: isolate; transform: translate(-50%, -50%); display: flex; flex-direction: column;
-  align-items: center; gap: 10px; text-align: center; animation: ldMidIn 900ms cubic-bezier(.16,1,.3,1) 200ms backwards; transition: opacity 250ms ease; }
-.ld-mid .count { font-family: var(--font-display); font-size: clamp(56px, 8vw, 120px); font-weight: 500; line-height: .85;
-  letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
-.ld-mid .mono { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-muted);
-  background: var(--color-cream); padding: 4px 8px; }
+.ld-mid { position: absolute; left: 50%; bottom: 26px; z-index: 200; transform: translateX(-50%);
+  animation: ldUpC 900ms cubic-bezier(.16,1,.3,1) 200ms backwards; transition: opacity 250ms ease; }
+@media (min-width: 768px) { .ld-mid { bottom: 34px; } }
+.ld-mid .count { font-family: var(--font-display); font-size: clamp(28px, 3.2vw, 44px); font-weight: 500; line-height: 1;
+  letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 @keyframes ldUp { from { opacity: 0; transform: translateY(-8px); } }
-@keyframes ldMidIn { from { opacity: 0; transform: translate(-50%, calc(-50% + 14px)); } }
+@keyframes ldUpC { from { opacity: 0; transform: translate(-50%, 8px); } }
 
-/* rush: the counter goes, the photos speed past, the screen fades into the page */
-.ld[data-stage='rush'] .ld-mid, .ld[data-stage='rush'] .ld-top { opacity: 0; transition: opacity 250ms ease; }
-.ld[data-stage='rush'] { opacity: 0; }
+/* rush: the counter and labels go as the door opens; out: the screen fades into the page as we walk through */
+.ld[data-stage='rush'] .ld-mid, .ld[data-stage='rush'] .ld-top,
+.ld[data-stage='out'] .ld-mid, .ld[data-stage='out'] .ld-top { opacity: 0; transition: opacity 250ms ease; }
+.ld[data-stage='out'] { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .rv, .rw, .mq, .mqv, .in, .fade-in, .panel-in, .kb, .w > span, .fig-in, .tag-line, .tag-text, .float-card, .how-step, .bag-gulp, .bag-ring, .bag-count, .bag-gulp .bag-handle { animation: none !important; }

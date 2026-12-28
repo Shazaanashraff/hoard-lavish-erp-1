@@ -12,9 +12,9 @@ import { Logo } from './logo';
  *
  * Positions are set per frame (requestAnimationFrame), not by CSS keyframes, so the stream is continuous.
  * An inline script in the layout decides before paint whether it shows (html[data-loader]); this runs it.
- * Add ?loader to the Home URL to see it again in the same session.
+ * Add ?loader to the Home URL to see it again in the same session; ?loader&slow plays it five times slower.
  */
-const T = { count: 2800, rush: 2900, release: 3500, gone: 4200 };
+const T0 = { count: 2800, rush: 2900, release: 3500, gone: 4200 };
 
 // Photos for the corridor, in the order they appear. Cut-outs and stock photos both sit on a tinted card.
 const PHOTOS = [
@@ -40,6 +40,9 @@ export function Loader() {
     if (!html.hasAttribute('data-loader')) { setGone(true); return; }
     try { sessionStorage.setItem('hl_seen', '1'); } catch { /* private mode */ }
     const el = ref.current!;
+    const k = /[?&]slow/.test(location.search) ? 5 : 1;
+    const T = { count: T0.count * k, rush: T0.rush * k, release: T0.release * k, gone: T0.gone * k };
+    el.style.setProperty('--k', String(k));
     const timers: number[] = [];
     let raf = 0;
     let pos = 0.35;          // how far along the corridor the stream is (in laps), so it starts already filled
@@ -59,8 +62,8 @@ export function Loader() {
       const dt = Math.min(64, now - last);
       last = now;
       // cruising speed, then the rush at 100: up to 5x faster
-      const rush = t < T.rush ? 1 : 1 + Math.min(4, ((t - T.rush) / 450) ** 2 * 4);
-      pos += (dt / LAP) * rush;
+      const rush = t < T.rush ? 1 : 1 + Math.min(4, ((t - T.rush) / (450 * k)) ** 2 * 4);
+      pos += (dt / (LAP * k)) * rush;
 
       const p = Math.min(1, t / T.count);
       const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;

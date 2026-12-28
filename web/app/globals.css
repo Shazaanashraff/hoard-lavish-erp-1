@@ -154,7 +154,7 @@ html[data-loader] body { overflow: hidden; }
 /* Hold the hero's entrance until the loader opens. */
 html[data-loader] .w > span, html[data-loader] .in, html[data-loader] .kb { animation-play-state: paused; }
 
-.ld { perspective: 820px; perspective-origin: 50% 50%; transition: opacity 600ms cubic-bezier(.5,0,.75,0); }
+.ld { perspective: 820px; perspective-origin: 50% 50%; transition: opacity calc(600ms * var(--k, 1)) cubic-bezier(.5,0,.75,0); }
 .ld-scene { position: absolute; inset: 0; transform-style: preserve-3d; }
 .ld-p { position: absolute; left: 50%; top: 50%; width: min(15vw, 26svh); aspect-ratio: 3 / 4; overflow: hidden;
   background: #E7E1D5; will-change: transform, opacity; backface-visibility: hidden; }

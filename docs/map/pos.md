@@ -65,6 +65,15 @@ partial returns behave identically) — `original_sale_id` stays linked, and the
 Dashboard/Day-End Report (`sales + exchanges.difference`); deleting the sale would silently drop its
 amount from every revenue total (fixed 2026-07-16, see fixes POS-09 update).
 
+**COD came back** (`components/POS/CodCameBackPanel.tsx`, rule in `utils/codReturn.ts`): when the bill picked
+on the returns screen was paid **COD**, a "COD parcel came back?" box offers **Cancel this bill** (two presses).
+That runs `deleteSale` → `fn_void_sale` (any date: restore stock, reverse loyalty/spend, delete the bill) instead
+of an exchange, because a returned COD parcel was never paid for: a cash refund would make the day's cash look
+short and leave the bill in the chart, Accounting income, COD totals and cost. It is refused when the bill already
+has a return/exchange (read fresh with `fetchExchanges({ originalSaleId })` plus unsynced local ones), since that
+exchange already restocked some items and a void would restock them twice. A partly returned COD bill still uses
+the exchange steps. Needs the internet (the void RPC is not offline-queued).
+
 ## Business rules
 
 - **Who can do what:** **No role/permission gating — intentional (PIN-auth phase, confirmed).** `currentUser`
@@ -142,3 +151,4 @@ amount from every revenue total (fixed 2026-07-16, see fixes POS-09 update).
 - 2026-07-16 — full-return/exchange no longer hard-deletes the original sale; fixes revenue
   double-loss on the Dashboard/Day-End Report (POS-09 exchange sub-case resolved).
 - 2026-12-02 (uncommitted) — offers: checkout offer cards + Apply, `completeSale(…, offerResult)`, `fn_complete_sale` v021, exchange re-pricing of offer bundles (`computeExchangeOfferAdjustment`), receipt offer lines; receipt Total Savings no longer double-counts item discounts.
+- 2026-12-30 — "COD came back": returns screen can cancel (void) a returned COD bill instead of recording a cash refund (`CodCameBackPanel`, `utils/codReturn.ts`).

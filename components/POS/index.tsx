@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { Search, Plus, Minus, Trash2, CreditCard, Banknote, UserPlus, User, X, ScanBarcode, Printer, CheckCircle, Store, ArrowRightLeft, RotateCcw, ArrowLeft, ShoppingCart, Camera, Tag } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { fetchSales } from '../../services/supabaseService';
+import { fetchSales, fetchExchanges } from '../../services/supabaseService';
 import { Product, Customer, SalesRecord, CartItem, ExchangeRecord, ExchangeLineItem, Offer } from '../../types';
 import { evaluateOffers, isOfferLive, getCartOfferCandidates, getOfferProgress, describeOffer, toOfferRule, localDateString, computeExchangeOfferAdjustment, rulesFromAppliedOffers, spreadAmount, offerProductIds } from '../../utils/offers';
 import { parseBusinessDate } from '../../utils/dateTime';
@@ -10,6 +10,8 @@ import { fmtCurrency } from '../../utils/formatters';
 import { CUR } from '../../constants';
 import AlertPopup from '../shared/AlertPopup';
 import CameraScanner from './CameraScanner';
+import CodCameBackPanel from './CodCameBackPanel';
+import { linkedExchangesForSale } from '../../utils/codReturn';
 import { round2, allocateDiscountByUnits, getEffectiveLineTotal } from './posUtils';
 import { pushBack, dismissBack } from '../../hooks/useBackStack';
 
@@ -17,7 +19,7 @@ type DiscountMode = 'amount' | 'percentage';
 type ExchangeSettlementMethod = 'Cash' | 'Card' | 'PayHere' | 'Online Transfer' | 'MintPay' | 'Cash+Card';
 
 const POS: React.FC = () => {
-  const { products, customers, cart, exchangeHistory, offers, addToCart, removeFromCart, updateCartItemDiscount, updateCartQuantity, completeSale, completeExchange, clearCart, addCustomer, loadCustomers, adjustStock, currentBranch, currentUser, settings, branches, assignedBranchId } = useStore();
+  const { products, customers, cart, exchangeHistory, offers, addToCart, removeFromCart, updateCartItemDiscount, updateCartQuantity, completeSale, completeExchange, deleteSale, clearCart, addCustomer, loadCustomers, adjustStock, currentBranch, currentUser, settings, branches, assignedBranchId } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
   // Keep a ref in sync with barcodeInput so the submit handler always reads
@@ -50,7 +52,7 @@ const POS: React.FC = () => {
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
 
   // Alert popup state (replaces window.alert)
-  const [alertPopup, setAlertPopup] = useState<{ message: string; type: 'error' | 'warning' } | null>(null);
+  const [alertPopup, setAlertPopup] = useState<{ message: string; type: 'error' | 'warning'; title?: string } | null>(null);
 
   // Invoice Modal
   const [lastSale, setLastSale] = useState<SalesRecord | null>(null);
@@ -907,6 +909,21 @@ const POS: React.FC = () => {
     }, 300);
     return () => { if (exchangeSearchTimerRef.current) clearTimeout(exchangeSearchTimerRef.current); };
   }, [exchangeSaleSearch, loadExchangeSales]);
+
+  // "COD came back": read the bill's returns fresh from the database (the local list
+  // only holds about two weeks) plus any not yet synced from this till.
+  const loadLinkedExchangesForSale = useCallback(async (saleId: string): Promise<ExchangeRecord[]> => {
+    const remote = await fetchExchanges({ originalSaleId: saleId });
+    const local = linkedExchangesForSale(saleId, exchangeHistory || []);
+    const seen = new Set(remote.map(e => e.exchangeNumber));
+    return [...remote, ...local.filter(e => !seen.has(e.exchangeNumber))];
+  }, [exchangeHistory]);
+
+  const handleCodBillCancelled = (sale: SalesRecord) => {
+    resetExchangeState();
+    void loadExchangeSales(exchangeSaleSearch);
+    setAlertPopup({ message: `Bill ${sale.invoiceNumber} cancelled. The items are back in stock and the bill is off the sales.`, type: 'warning', title: 'Bill cancelled' });
+  };
 
   const linkedReturnedQtyByLine = useMemo(() => {
     const map = new Map<string, number>();
@@ -1921,6 +1938,7 @@ const POS: React.FC = () => {
         <AlertPopup
           message={alertPopup.message}
           type={alertPopup.type}
+          title={alertPopup.title}
           onClose={() => setAlertPopup(null)}
         />
       )}
@@ -1980,6 +1998,14 @@ const POS: React.FC = () => {
 
                 {selectedExchangeSale && (
                   <div className="mt-3 p-3 bg-white rounded-lg border border-amber-200">
+                    {selectedExchangeSale.paymentMethod === 'COD' && (
+                      <CodCameBackPanel
+                        sale={selectedExchangeSale}
+                        loadLinkedExchanges={loadLinkedExchangesForSale}
+                        cancelBill={deleteSale}
+                        onCancelled={handleCodBillCancelled}
+                      />
+                    )}
                     <p className="text-xs font-bold text-slate-500 uppercase mb-2">Select items to return from {selectedExchangeSale.invoiceNumber}</p>
                     <div className="space-y-1">
                       {selectedExchangeSalePricedLines.map((line) => {

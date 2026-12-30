@@ -1913,6 +1913,12 @@ const Dashboard: React.FC = () => {
                   <span>Subtotal</span>
                   <span>{fmtCurrency(lastEditedSale.subtotal)}</span>
                 </div>
+                {(lastEditedSale.offerDiscount ?? 0) > 0 && (
+                  <div className="flex justify-between text-sm text-emerald-700">
+                    <span>Offers</span>
+                    <span>-{fmtCurrency(lastEditedSale.offerDiscount ?? 0)}</span>
+                  </div>
+                )}
                 {lastEditedSale.discount > 0 && (
                   <div className="flex justify-between text-sm text-amber-600">
                     <span>Discount</span>
@@ -1922,6 +1928,10 @@ const Dashboard: React.FC = () => {
                 <div className="flex justify-between text-lg font-bold text-slate-900 pt-2 border-t border-slate-200 mt-2">
                   <span>Total</span>
                   <span>{fmtCurrency(lastEditedSale.totalAmount)}</span>
+                </div>
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>Paid by</span>
+                  <span>{lastEditedSale.paymentMethod}{lastEditedSale.paymentMethod === 'Cash+Card' ? ` (cash ${fmtCurrency(lastEditedSale.cashAmount ?? 0)}, card ${fmtCurrency(lastEditedSale.cardAmount ?? 0)})` : ''}</span>
                 </div>
               </div>
 

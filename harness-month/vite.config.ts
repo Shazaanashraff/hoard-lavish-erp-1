@@ -15,6 +15,7 @@ export default defineConfig({
       return null;
     },
   }],
+  define: { __APP_VERSION__: JSON.stringify('test') },
   resolve: { dedupe: ['react', 'react-dom'] },
   build: { outDir: path.resolve(__dirname, 'dist'), emptyOutDir: true },
 });

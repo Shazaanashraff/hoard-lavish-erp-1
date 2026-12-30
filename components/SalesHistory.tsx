@@ -827,10 +827,6 @@ const SalesHistory: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex justify-between rounded-lg bg-emerald-50 px-3 py-2 text-xs" data-testid="items-sold-total">
-                <span className="text-slate-600">Total: <span className="font-bold text-slate-900">{filteredItemStats.reduce((a, i) => a + i.quantity, 0)} items</span></span>
-                <span className="font-bold text-emerald-700">{fmtCurrency(filteredItemStats.reduce((a, i) => a + i.revenue, 0))}</span>
-              </div>
               {filteredItemStats.map(item => (
                 <div key={item.id} className="bg-slate-50 p-3 rounded-lg border border-slate-200">
                   <div className="flex justify-between items-start mb-1">

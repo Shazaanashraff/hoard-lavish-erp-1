@@ -12,6 +12,10 @@ import { getTopRevenueAndQuantityProducts } from '../../utils/revenue';
 import { fmtCurrency } from '../../utils/formatters';
 import { CUR } from '../../constants';
 import { useDashboardSales } from './useDashboardSales';
+import EditSaleModal from './EditSaleModal';
+import { tallySales } from '../../utils/salesTally';
+import { localDateString } from '../../utils/month';
+import type { SaleEdit } from '../../utils/saleEdit';
 import { fetchExpenses } from '../../services/db/expenses';
 import type { Expense } from '../../types';
 
@@ -75,7 +79,7 @@ const Dashboard: React.FC = () => {
   // --- Filter State ---
   const today = new Date();
   const [filterMode, setFilterMode] = useState<FilterMode>('daily');
-  const [selectedDate, setSelectedDate] = useState(today.toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(localDateString(today));
   const [selectedMonth, setSelectedMonth] = useState(
     `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`
   );
@@ -102,9 +106,6 @@ const Dashboard: React.FC = () => {
 
   // --- Edit Sale State ---
   const [editingSale, setEditingSale] = useState<SalesRecord | null>(null);
-  const [editCart, setEditCart] = useState<CartItem[]>([]);
-  const [editDiscount, setEditDiscount] = useState<number>(0);
-  const [editCustomerId, setEditCustomerId] = useState<string | undefined>(undefined);
   const [isEditInvoiceOpen, setIsEditInvoiceOpen] = useState(false);
   const [lastEditedSale, setLastEditedSale] = useState<SalesRecord | null>(null);
   const [deleteSaleConfirm, setDeleteSaleConfirm] = useState<SalesRecord | null>(null);
@@ -269,7 +270,7 @@ const Dashboard: React.FC = () => {
 
   // --- Recent Sales (today, current branch — voidable any time today) ---
   const isSaleEditable = (sale: SalesRecord) => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localDateString();
     return sale.date.startsWith(todayStr);
   };
 
@@ -295,7 +296,7 @@ const Dashboard: React.FC = () => {
   }, [dashSales.recentWithItems.data, exchangeHistory]);
 
   const recentEditableSales = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localDateString();
     return dashSales.recentWithItems.data
       .filter((s: any) => s.date.startsWith(todayStr) && !fullyReturnedSaleIds.has(s.id))
       .sort((a: any, b: any) => parseBusinessDate(b.date).getTime() - parseBusinessDate(a.date).getTime())
@@ -562,6 +563,38 @@ const Dashboard: React.FC = () => {
       afterSalesY = (doc as any).lastAutoTable.finalY + 10;
     }
 
+    // ── How Total Sales adds up ── shelf price of the items sold, less offers and
+    // discounts, gives the bills; returns/exchanges then give TOTAL SALES. This is
+    // what to check the Items Sold list against.
+    {
+      const t = tallySales(salesData, filteredExchanges);
+      doc.setFontSize(13);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text('How Total Sales Adds Up', 14, afterSalesY);
+      doc.setDrawColor(200, 200, 200);
+      doc.line(14, afterSalesY + 3, pageWidth - 14, afterSalesY + 3);
+      const rows: string[][] = [
+        [`Items sold at full price (${t.itemsOnBills} items on ${t.billCount} bills)`, fmtCurrency(t.fullPrice)],
+        ['Less: offers', `- ${fmtCurrency(t.offers)}`],
+        ['Less: discounts (item + bill)', `- ${fmtCurrency(t.discounts)}`],
+        ['Bills total', fmtCurrency(t.bills)],
+        [`Returns & exchanges (${filteredExchanges.length}; ${t.itemsReturned} items back, ${t.itemsFromExchanges} given out)`, `${t.exchangesNet < 0 ? '- ' : '+ '}${fmtCurrency(Math.abs(t.exchangesNet))}`],
+      ];
+      autoTable(doc, {
+        startY: afterSalesY + 7,
+        head: [],
+        body: rows,
+        theme: 'plain',
+        styles: { fontSize: 10, cellPadding: 2.5 },
+        columnStyles: { 0: { cellWidth: 'auto' }, 1: { halign: 'right', cellWidth: 42 } },
+        margin: { left: 14, right: 14 },
+        foot: [[{ content: 'TOTAL SALES', styles: { fontStyle: 'bold' } }, { content: fmtCurrency(t.total), styles: { halign: 'right', fontStyle: 'bold', textColor: [22, 163, 74] } }]],
+        footStyles: { fillColor: [241, 245, 249], fontStyle: 'bold', fontSize: 10.5 },
+      });
+      afterSalesY = (doc as any).lastAutoTable.finalY + 10;
+    }
+
     // ── Expenses Breakdown ──
     doc.setFontSize(13);
     doc.setFont('helvetica', 'bold');
@@ -809,35 +842,17 @@ const Dashboard: React.FC = () => {
   );
 
   // --- Edit Sale Handlers ---
-  const handleEditSale = (sale: SalesRecord) => {
-    // Editing re-saves the bill without its offer snapshot, which would silently
-    // change what the customer paid. Offer sales go through Exchange / Return.
-    if ((sale.offerDiscount ?? 0) > 0) return;
-    setEditingSale(sale);
-    setEditCart([...sale.items]);
-    setEditDiscount(sale.discount);
-    setEditCustomerId(sale.customerId);
-  };
+  const handleEditSale = (sale: SalesRecord) => setEditingSale(sale);
 
-  const handleEditCartQuantity = (productId: string, quantity: number) => {
-    setEditCart(prev => prev.map(item =>
-      item.id === productId ? { ...item, quantity: Math.max(1, quantity) } : item
-    ));
-  };
-
-  const handleRemoveEditCartItem = (productId: string) => {
-    setEditCart(prev => prev.filter(item => item.id !== productId));
-  };
-
-  const handleUpdateSale = () => {
-    if (!editingSale || editCart.length === 0) return;
-    const updatedSale = updateSale(editingSale, editCart, editDiscount, editCustomerId);
+  // Saved in place on the server; then every figure on this screen is loaded again
+  // so the KPIs, chart, ledger, today's list and the Day End Report show the edit.
+  const handleSaveEdit = async (edit: SaleEdit) => {
+    if (!editingSale) return;
+    const updatedSale = await updateSale(editingSale, edit);
+    setEditingSale(null);
     setLastEditedSale(updatedSale);
     setIsEditInvoiceOpen(true);
-    setEditingSale(null);
-    setEditCart([]);
-    setEditDiscount(0);
-    setEditCustomerId(undefined);
+    void dashSales.refreshAll();
   };
 
   const handlePrintEditedSale = () => {
@@ -866,8 +881,6 @@ const Dashboard: React.FC = () => {
     }
   };
 
-  const editCartSubtotal = editCart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const editCartTotal = Math.max(0, editCartSubtotal - editDiscount);
 
   return (
     <div className="flex-1 bg-slate-50 p-4 sm:p-6 md:p-8 overflow-y-auto">
@@ -1726,8 +1739,7 @@ const Dashboard: React.FC = () => {
                 <div className="flex gap-2 mt-3">
                   <button
                     onClick={() => handleEditSale(sale)}
-                    disabled={(sale.offerDiscount ?? 0) > 0}
-                    title={(sale.offerDiscount ?? 0) > 0 ? 'This sale used an offer — use Exchange / Return in POS instead of editing' : undefined}
+                    title={(sale.offerDiscount ?? 0) > 0 ? 'This bill used an offer: you can change its discount and payment method' : undefined}
                     className="flex-1 inline-flex items-center justify-center gap-1.5 bg-amber-500 text-white px-3 py-2 rounded-lg text-xs font-bold hover:bg-amber-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Edit2 size={12} /> Edit
@@ -1768,8 +1780,7 @@ const Dashboard: React.FC = () => {
                       <div className="flex items-center justify-center gap-2">
                         <button
                           onClick={() => handleEditSale(sale)}
-                          disabled={(sale.offerDiscount ?? 0) > 0}
-                          title={(sale.offerDiscount ?? 0) > 0 ? 'This sale used an offer — use Exchange / Return in POS instead of editing' : undefined}
+                          title={(sale.offerDiscount ?? 0) > 0 ? 'This bill used an offer: you can change its discount and payment method' : undefined}
                           className="inline-flex items-center gap-1.5 bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-amber-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Edit2 size={12} /> Edit
@@ -1840,97 +1851,7 @@ const Dashboard: React.FC = () => {
 
       {/* EDIT SALE MODAL */}
       {editingSale && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
-            <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-amber-50">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-amber-100 rounded-full text-amber-600"><Edit2 size={20} /></div>
-                <div>
-                  <h3 className="font-bold text-slate-800">Edit Sale #{editingSale.invoiceNumber}</h3>
-                  <p className="text-xs text-slate-500">Modify items and quantities</p>
-                </div>
-              </div>
-              <button onClick={() => setEditingSale(null)} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
-              {editCart.map((item) => (
-                <div key={item.id} className="flex items-center gap-4 p-4 bg-slate-50 rounded-xl border border-slate-200">
-                  <div className="flex-1">
-                    <h4 className="font-bold text-slate-800">{item.name}</h4>
-                    <p className="text-xs text-slate-500">{fmtCurrency(item.price)} each</p>
-                    {(item.size || item.color) && (
-                      <div className="flex gap-2 mt-1">
-                        {item.size && <span className="text-xs bg-white px-2 py-0.5 rounded border border-slate-200">{item.size}</span>}
-                        {item.color && <span className="text-xs bg-white px-2 py-0.5 rounded border border-slate-200">{item.color}</span>}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleEditCartQuantity(item.id, item.quantity - 1)}
-                      className="p-1.5 bg-slate-200 hover:bg-slate-300 rounded-lg transition-colors"
-                    >
-                      <Minus size={16} />
-                    </button>
-                    <span className="w-12 text-center font-bold text-slate-900">{item.quantity}</span>
-                    <button
-                      onClick={() => handleEditCartQuantity(item.id, item.quantity + 1)}
-                      className="p-1.5 bg-slate-200 hover:bg-slate-300 rounded-lg transition-colors"
-                    >
-                      <Plus size={16} />
-                    </button>
-                  </div>
-                  <div className="text-right min-w-[100px]">
-                    <p className="font-bold text-slate-900">{fmtCurrency(item.price * item.quantity)}</p>
-                  </div>
-                  <button
-                    onClick={() => handleRemoveEditCartItem(item.id)}
-                    className="p-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg transition-colors"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-
-              <div className="border-t border-slate-200 pt-4 space-y-3">
-                <div className="flex justify-between text-sm text-slate-600">
-                  <span>Subtotal</span>
-                  <span className="font-bold">{fmtCurrency(editCartSubtotal)}</span>
-                </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-600">Discount</span>
-                  <input
-                    type="number"
-                    value={editDiscount}
-                    onChange={(e) => setEditDiscount(Math.max(0, Number(e.target.value)))}
-                    className="w-32 px-3 py-1 border border-slate-300 rounded-lg text-right"
-                  />
-                </div>
-                <div className="flex justify-between text-lg font-bold text-slate-900 pt-2 border-t border-slate-200">
-                  <span>Total</span>
-                  <span>{fmtCurrency(editCartTotal)}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-slate-100 flex gap-3 bg-white">
-              <button
-                onClick={() => setEditingSale(null)}
-                className="flex-1 py-3 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 font-medium transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleUpdateSale}
-                disabled={editCart.length === 0}
-                className="flex-1 py-3 bg-amber-500 text-white rounded-xl hover:bg-amber-600 font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Update Sale
-              </button>
-            </div>
-          </div>
-        </div>
+        <EditSaleModal sale={editingSale} onClose={() => setEditingSale(null)} onSave={handleSaveEdit} />
       )}
 
       {/* EDITED SALE INVOICE */}

@@ -8,6 +8,7 @@ import autoTable from 'jspdf-autotable';
 import { parseBusinessDate } from '../utils/dateTime';
 import { buildSaleReceiptHtml, buildExchangeReceiptHtml, openReceiptWindow } from '../utils/receiptHtml';
 import { fmtCurrency } from '../utils/formatters';
+import { inMonth, localDateString, monthKey, monthLabel, monthRange, recentMonths } from '../utils/month';
 import { pushBack, dismissBack } from '../hooks/useBackStack';
 
 type TimePeriod = 'TODAY' | 'WEEK' | 'MONTH' | 'ALL' | 'CUSTOM';
@@ -66,6 +67,7 @@ const SalesHistory: React.FC = () => {
   const [dateTo, setDateTo] = useState<string>('');
   // Item stats independent filter
   const [itemTimePeriod, setItemTimePeriod] = useState<TimePeriod>('ALL');
+  const [itemMonth, setItemMonth] = useState<string>(() => monthKey()); // used when itemTimePeriod is MONTH
   const [itemDateFrom, setItemDateFrom] = useState<string>('');
   const [itemDateTo, setItemDateTo] = useState<string>('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState<string>('ALL');
@@ -178,32 +180,36 @@ const SalesHistory: React.FC = () => {
   const [itemSales, setItemSales] = useState<SalesRecord[]>([]);
   const [itemSalesLoading, setItemSalesLoading] = useState(false);
 
+  // The item list's date range. MONTH = the picked month (any of the last 12).
+  const itemRange = useMemo((): [string | undefined, string | undefined] => {
+    const now = new Date();
+    if (itemTimePeriod === 'TODAY') { const d = localDateString(now); return [d, endOfDay(d)]; }
+    if (itemTimePeriod === 'WEEK') { const d = new Date(now); d.setDate(d.getDate() - 7); return [localDateString(d), undefined]; }
+    if (itemTimePeriod === 'MONTH') { const r = monthRange(itemMonth); return [r.from, r.to]; }
+    if (itemTimePeriod === 'CUSTOM') return [itemDateFrom || undefined, endOfDay(itemDateTo || undefined)];
+    return [undefined, undefined];
+  }, [itemTimePeriod, itemMonth, itemDateFrom, itemDateTo]);
+
   const loadItemSales = useCallback(async () => {
     setItemSalesLoading(true);
     try {
-      const now = new Date();
-      let dFrom: string | undefined;
-      let dTo: string | undefined;
-      if (itemTimePeriod === 'TODAY') {
-        dFrom = now.toISOString().split('T')[0];
-      } else if (itemTimePeriod === 'WEEK') {
-        const d = new Date(now);
-        d.setDate(d.getDate() - 7);
-        dFrom = d.toISOString().split('T')[0];
-      } else if (itemTimePeriod === 'MONTH') {
-        dFrom = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-      } else if (itemTimePeriod === 'CUSTOM') {
-        dFrom = itemDateFrom || undefined;
-        dTo = endOfDay(itemDateTo || undefined);
-      }
-      const data = await fetchSales({ dateFrom: dFrom, dateTo: dTo, limit: 5000 });
+      const [dFrom, dTo] = itemRange;
+      // Every bill in the range: the server returns at most 1000 rows per request,
+      // so fetchSales reads page after page (All time is over 3000 bills).
+      const data = await fetchSales({ dateFrom: dFrom, dateTo: dTo, limit: Number.MAX_SAFE_INTEGER });
       setItemSales(data);
     } catch (err) {
       console.error('Failed to load item sales stats', err);
     } finally {
       setItemSalesLoading(false);
     }
-  }, [itemTimePeriod, itemDateFrom, itemDateTo]);
+  }, [itemRange]);
+
+  // Returns and exchanges for the same range (only the last 2 weeks are loaded at start).
+  useEffect(() => {
+    const [from, to] = itemRange;
+    void loadExchangesForPeriod(from, to ? to.slice(0, 10) : undefined);
+  }, [itemRange, loadExchangesForPeriod]);
 
   useEffect(() => { void loadItemSales(); }, [loadItemSales]);
 
@@ -233,11 +239,15 @@ const SalesHistory: React.FC = () => {
     const sales: ListItem[] = itemSales.map(s => ({ recordType: 'sale', data: s }));
 
     const exchanges: ListItem[] = (exchangeHistory || [])
-      .filter(e => isInPeriod(e.date, itemTimePeriod, itemDateFrom, itemDateTo))
+      .filter(e => itemTimePeriod === 'MONTH'
+        ? inMonth(e.date, itemMonth)
+        : itemTimePeriod === 'TODAY'
+          ? e.date.startsWith(localDateString())
+          : isInPeriod(e.date, itemTimePeriod, itemDateFrom, itemDateTo))
       .map(e => ({ recordType: 'exchange', data: e }));
 
     return [...sales, ...exchanges];
-  }, [itemSales, exchangeHistory, itemTimePeriod, itemDateFrom, itemDateTo]);
+  }, [itemSales, exchangeHistory, itemTimePeriod, itemMonth, itemDateFrom, itemDateTo]);
 
   const productCategoryById = useMemo(() => {
     const categoryMap = new Map<string, string>();
@@ -356,7 +366,7 @@ const SalesHistory: React.FC = () => {
     
     const periodLabel = itemTimePeriod === 'TODAY' ? 'Today' : 
                         itemTimePeriod === 'WEEK' ? 'This Week' : 
-                        itemTimePeriod === 'MONTH' ? 'This Month' : 
+                        itemTimePeriod === 'MONTH' ? monthLabel(itemMonth) : 
                         itemTimePeriod === 'CUSTOM' ? `${itemDateFrom || 'Start'} to ${itemDateTo || 'End'}` : 
                         'All Time';
     doc.text(`Period: ${periodLabel}`, pageWidth / 2, 35, { align: 'center' });
@@ -752,10 +762,23 @@ const SalesHistory: React.FC = () => {
             >
               <option value="TODAY">Today</option>
               <option value="WEEK">This Week</option>
-              <option value="MONTH">This Month</option>
+              <option value="MONTH">Month</option>
               <option value="ALL">All Time</option>
               <option value="CUSTOM">Custom Range</option>
             </select>
+
+            {itemTimePeriod === 'MONTH' && (
+              <select
+                aria-label="Items sold month"
+                value={itemMonth}
+                onChange={(e) => setItemMonth(e.target.value)}
+                className="w-full text-xs px-2 py-1.5 border border-slate-200 rounded-md focus:border-slate-400 focus:outline-none bg-white"
+              >
+                {recentMonths(12).map((m, i) => (
+                  <option key={m} value={m}>{monthLabel(m)}{i === 0 ? ' (this month)' : ''}</option>
+                ))}
+              </select>
+            )}
             
             {itemTimePeriod === 'CUSTOM' && (
               <div className="space-y-1.5">
@@ -804,6 +827,10 @@ const SalesHistory: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-2">
+              <div className="flex justify-between rounded-lg bg-emerald-50 px-3 py-2 text-xs" data-testid="items-sold-total">
+                <span className="text-slate-600">Total: <span className="font-bold text-slate-900">{filteredItemStats.reduce((a, i) => a + i.quantity, 0)} items</span></span>
+                <span className="font-bold text-emerald-700">{fmtCurrency(filteredItemStats.reduce((a, i) => a + i.revenue, 0))}</span>
+              </div>
               {filteredItemStats.map(item => (
                 <div key={item.id} className="bg-slate-50 p-3 rounded-lg border border-slate-200">
                   <div className="flex justify-between items-start mb-1">

@@ -47,6 +47,8 @@ export interface CartItem extends Product {
   // checkout from utils/offers.evaluateOffers; never stored in the live cart.
   offerDiscount?: number;
   offerId?: string;
+  /** Saved bill line whose product was deleted later (no product_id): `id` is then the line's own id. */
+  unlinked?: boolean;
 }
 
 export type OfferType = 'BUY_X_GET_Y' | 'PERCENT_OFF' | 'FIXED_OFF' | 'BUNDLE_PRICE' | 'BUY_A_GET_B';

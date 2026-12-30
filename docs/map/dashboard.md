@@ -49,10 +49,13 @@ own in-memory cache keyed `filterMode:period:branchId`; changing the filter call
 - **Recent editable sales** (`index.tsx:247-253`): `recentWithItems` filtered to **today + current
   branch**, newest 20 — the only rows that get Edit/Void buttons.
 
-**Edit a sale** (`handleUpdateSale`, `index.tsx:723`): opens an edit cart, then calls
-`updateSale(editingSale, editCart, editDiscount, editCustomerId)` (a POS-unit StoreContext action) and
-shows a printable edited-invoice modal. ⚠️ `updateSale` re-runs `completeSaleRPC` which is INSERT-only —
-see fixes **POS-02 / DASH-01**.
+**Edit a sale** (`EditSaleModal.tsx`, `handleSaveEdit`): quantities, per-item discount, bill discount
+and payment method (with the Cash+Card split). Bills that used an offer keep their lines (offer price
+depends on them) but can change discount and payment method. `updateSale(sale, edit)` (async) builds the
+bill with `utils/saleEdit.ts` and saves it in place with `fn_update_sale` (migration 027): same id,
+invoice number and date, net stock change, loyalty moved to the new total; refused for a bill that has a
+return/exchange. Needs the internet (no offline queue for edits). Afterwards `dashSales.refreshAll()`
+reloads every figure on the screen (fixes DASH-02 for edits).
 
 **Void a sale** (`handleDeleteSale`, `index.tsx:743`): confirm modal → `await deleteSale(id)` →
 `fn_void_sale` (atomic restore-stock + reverse-loyalty + DELETE) then a global `refreshFromSupabase()`.
@@ -141,4 +144,9 @@ net sales, items sold (sales + exchange `newItems`), avg bill/item, and the ledg
   TOTAL, so cash+card under-reported). Related: Sales Details (`SalesHistory.tsx`) custom "To" date now
   runs to end-of-day and its item revenue nets exchange returns, so it tallies with Dashboard revenue.
 - 2026-12-02 (uncommitted) — offers: Day End Report gains an Offers table + "Offer Discounts Given" line (from `fetchSalesSummary` extended `offer_discount`/`applied_offers`); Edit is disabled for sales that used an offer; top performers weight revenue by net line value (`utils/revenue.ts`).
+- 2026-12-30 — Bill edit saved in place (027 `fn_update_sale`, fixes POS-02/DASH-01); edit window
+  rebuilt (`EditSaleModal.tsx`: item + bill discount, payment method, offer bills editable for discount
+  and method). Period reads now fetch every page (`fetchAllPages`, the server caps one request at 1000
+  rows). Day End Report gains "How Total Sales Adds Up" (`utils/salesTally.ts`). Today's list uses the
+  till's local date, not UTC.
 - 2026-12-02 — Day End summary label shortened to "Offer Discounts Given" (the long label wrapped in the PDF); covered by `tests/e2e/day-end-report.e2e.ts`.

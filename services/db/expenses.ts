@@ -1,6 +1,6 @@
 import { supabase } from '../supabaseClient';
 import type { Expense } from '../../types';
-import { isUuid } from './shared';
+import { isUuid, fetchAllPages } from './shared';
 
 export const mapExpense = (r: any): Expense => ({
     id: r.id,
@@ -20,13 +20,18 @@ export interface FetchExpensesOptions {
 }
 
 export async function fetchExpenses(options: FetchExpensesOptions = {}): Promise<Expense[]> {
-    let query = supabase.from('expenses').select('*').order('date', { ascending: false });
-    if (options.branchId) query = query.eq('branch_id', options.branchId);
-    if (options.dateFrom) query = query.gte('date', options.dateFrom);
-    if (options.dateTo) query = query.lte('date', options.dateTo);
-    const { data, error } = await query;
-    if (error) throw error;
-    return (data ?? []).map(mapExpense);
+    // All pages: "All time" already holds about 1000 expenses, the server's cap per request.
+    const data = await fetchAllPages<any>((from, to) => {
+        let query = supabase.from('expenses').select('*')
+            .order('date', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to);
+        if (options.branchId) query = query.eq('branch_id', options.branchId);
+        if (options.dateFrom) query = query.gte('date', options.dateFrom);
+        if (options.dateTo) query = query.lte('date', options.dateTo);
+        return query;
+    });
+    return data.map(mapExpense);
 }
 
 export async function insertExpense(expense: Expense): Promise<Expense> {

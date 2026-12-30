@@ -20,7 +20,7 @@
   movements + customer adjust + exchange header/items + optional sale void), mirroring
   `fn_complete_sale`. Have `completeExchange` call that single RPC instead of orchestrating writes.
 
-### POS-02 · P0 · BUG · `context/StoreContext.tsx:1353-1358`, `supabase/migrations/011_sale_item_variant_snapshots.sql:29`
+### POS-02 · P0 · BUG · ✅ FIXED 2026-12-30 (`fn_update_sale`, migration 027; live run pending) · `context/StoreContext.tsx:1353-1358`, `supabase/migrations/011_sale_item_variant_snapshots.sql:29`
 - **Problem:** `updateSale` persists an edit by calling `completeSaleRPC(updatedSale)` with the
   **original** `invoiceNumber`. But `fn_complete_sale` is **INSERT-only** and `sales.invoice_number`
   is `UNIQUE NOT NULL` (`001_initial_schema.sql:107`). Re-inserting the same invoice number raises a

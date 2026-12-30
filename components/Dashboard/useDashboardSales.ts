@@ -13,6 +13,7 @@ export interface PeriodSaleSummary {
   id: string; invoiceNumber: string; date: string;
   branchId: string; totalAmount: number; totalCost: number;
   customerName?: string; items?: { quantity: number }[];
+  subtotal?: number; discount?: number; offerDiscount?: number;
   paymentMethod?: string; cashAmount?: number; cardAmount?: number;
 }
 
@@ -23,6 +24,8 @@ export interface DashboardSalesLoaders {
   topPerformers: LoaderState<any[]>;
   dayReport: LoaderState<any[]>;
   invalidate: () => void;
+  /** Drop every cache (today's list too) and load again, e.g. after a bill was edited. */
+  refreshAll: () => Promise<void>;
 }
 
 export function useDashboardSales(params: {
@@ -238,6 +241,13 @@ export function useDashboardSales(params: {
     dayReportCacheRef.current.clear();
   }, []);
 
+  const refreshAll = useCallback(async () => {
+    invalidate();
+    recentCacheRef.current = null;
+    setRecentLoaded(false);
+    await Promise.all([loadPeriodSales(), loadChart(), loadTopPerformers(), loadRecentWithItems()]);
+  }, [invalidate, loadPeriodSales, loadChart, loadTopPerformers, loadRecentWithItems]);
+
   // Auto-load each loader on mount and whenever its fetch params change
   useEffect(() => { void loadPeriodSales(); }, [loadPeriodSales]);
   useEffect(() => { void loadChart(); }, [loadChart]);
@@ -251,5 +261,6 @@ export function useDashboardSales(params: {
     topPerformers: { data: topData, loading: topLoading, loaded: topLoaded, load: loadTopPerformers, reload: reloadTopPerformers },
     dayReport: { data: dayReportData, loading: dayReportLoading, loaded: dayReportLoaded, load: loadDayReport, reload: reloadDayReport },
     invalidate,
+    refreshAll,
   };
 }

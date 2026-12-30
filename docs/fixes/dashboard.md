@@ -10,7 +10,7 @@ Severity and category legend lives in [README.md](./README.md). Quick reminder:
 
 ## Open
 
-### DASH-01 · P0 · BUG · `context/StoreContext.tsx` (`updateSale`) via `components/Dashboard/index.tsx:725`
+### DASH-01 · P0 · BUG · ✅ FIXED 2026-12-30 (migration 027, live run pending) · `context/StoreContext.tsx` (`updateSale`) via `components/Dashboard/index.tsx:725`
 - **Problem:** Dashboard **Edit** calls `updateSale`, which re-runs `completeSaleRPC` (`fn_complete_sale`).
   That RPC is **INSERT-only** — it never updates the existing `sales`/`sale_items` rows. This is the same
   defect as POS-02, surfaced through the Dashboard edit UI.

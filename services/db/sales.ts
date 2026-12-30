@@ -1,6 +1,52 @@
 import { supabase } from '../supabaseClient';
 import type { SalesRecord, ExchangeRecord, AppliedOffer } from '../../types';
-import { asUuidOrNull } from './shared';
+import { asUuidOrNull, fetchAllPages, PAGE_SIZE } from './shared';
+
+const saleItemsPayload = (sale: SalesRecord) => sale.items.map(item => ({
+    product_id: item.id,
+    product_name: item.name,
+    quantity: item.quantity,
+    price: item.price,
+    cost_price: item.costPrice,
+    discount: item.discount ?? 0,
+    sku: item.sku ?? '',
+    size: item.size ?? '',
+    color: item.color ?? '',
+    barcode: item.barcode ?? '',
+    barcode2: item.barcode2 ?? '',
+    offer_discount: item.offerDiscount ?? 0,
+    offer_id: item.offerId ?? '',
+}));
+
+/**
+ * Save an edited bill in place (migration 027 `fn_update_sale`): same id, invoice
+ * number and date; new lines, discount, payment method, customer. Stock moves only
+ * by the net change; loyalty moves from the old total to the new one.
+ */
+export async function updateSaleRPC(sale: SalesRecord): Promise<void> {
+    const { error } = await supabase.rpc('fn_update_sale', {
+        p_sale_id: sale.id,
+        p_subtotal: sale.subtotal,
+        p_discount: sale.discount,
+        p_tax: sale.tax,
+        p_total_amount: sale.totalAmount,
+        p_total_cost: sale.totalCost,
+        p_payment_method: sale.paymentMethod,
+        p_customer_id: asUuidOrNull(sale.customerId),
+        p_customer_name: sale.customerName ?? null,
+        p_items: saleItemsPayload(sale).map((i, n) => ({
+            ...i,
+            product_id: sale.items[n].unlinked ? '' : (asUuidOrNull(i.product_id) ?? ''),
+        })),
+        p_cash_amount: sale.paymentMethod === 'Cash+Card' ? (sale.cashAmount ?? 0) : null,
+        p_card_amount: sale.paymentMethod === 'Cash+Card' ? (sale.cardAmount ?? 0) : null,
+    });
+    if (!error) return;
+    if (/Could not find the function \w+\.fn_update_sale/.test(String(error.message ?? ''))) {
+        throw new Error('Editing bills needs a database update. Apply migration 027_update_sale.sql in Supabase, then retry.');
+    }
+    throw error;
+}
 
 export async function completeSaleRPC(sale: SalesRecord): Promise<string> {
     const payloadWithSplit = {
@@ -18,21 +64,7 @@ export async function completeSaleRPC(sale: SalesRecord): Promise<string> {
         p_branch_name: sale.branchName,
         p_cash_amount: sale.cashAmount ?? null,
         p_card_amount: sale.cardAmount ?? null,
-        p_items: sale.items.map(item => ({
-            product_id: item.id,
-            product_name: item.name,
-            quantity: item.quantity,
-            price: item.price,
-            cost_price: item.costPrice,
-            discount: item.discount ?? 0,
-            sku: item.sku ?? '',
-            size: item.size ?? '',
-            color: item.color ?? '',
-            barcode: item.barcode ?? '',
-            barcode2: item.barcode2 ?? '',
-            offer_discount: item.offerDiscount ?? 0,
-            offer_id: item.offerId ?? '',
-        })),
+        p_items: saleItemsPayload(sale),
         p_offer_discount: sale.offerDiscount ?? 0,
         p_applied_offers: sale.appliedOffers ?? [],
     };
@@ -93,6 +125,7 @@ export const mapSale = (r: any): SalesRecord => ({
         discount: Number(si.discount ?? 0),
         offerDiscount: Number(si.offer_discount ?? si.offerDiscount ?? 0),
         offerId: si.offer_id ?? si.offerId ?? undefined,
+        ...(si.sale_id && !si.product_id ? { unlinked: true } : {}),
         category: '',
         brand: '',
         stock: 0,
@@ -135,23 +168,30 @@ export interface FetchSalesOptions {
 export async function fetchSales(options: FetchSalesOptions = {}): Promise<SalesRecord[]> {
     const limit = options.limit ?? 50;
     const offset = options.offset ?? 0;
-    let query = supabase
-        .from('sales')
-        .select('*, sale_items(*, products(id, name, sku, size, color, barcode, barcode2))')
-        .order('date', { ascending: false })
-        .range(offset, offset + limit - 1);
-    if (options.branchId) query = query.eq('branch_id', options.branchId);
-    if (options.dateFrom) query = query.gte('date', options.dateFrom);
-    if (options.dateTo) query = query.lte('date', options.dateTo);
-    if (options.paymentMethod) query = query.eq('payment_method', options.paymentMethod);
-    if (options.customerId) query = query.eq('customer_id', options.customerId);
-    if (options.search) {
-        const s = options.search.replace(/'/g, "''");
-        query = query.or(`invoice_number.ilike.%${s}%,customer_name.ilike.%${s}%`);
-    }
-    const { data, error } = await query;
-    if (error) throw error;
-    return (data ?? []).map(mapSale);
+    const build = (from: number, to: number) => {
+        let query = supabase
+            .from('sales')
+            .select('*, sale_items(*, products(id, name, sku, size, color, barcode, barcode2))')
+            .order('date', { ascending: false })
+            .order('id', { ascending: false })
+            .range(offset + from, offset + to);
+        if (options.branchId) query = query.eq('branch_id', options.branchId);
+        if (options.dateFrom) query = query.gte('date', options.dateFrom);
+        if (options.dateTo) query = query.lte('date', options.dateTo);
+        if (options.paymentMethod) query = query.eq('payment_method', options.paymentMethod);
+        if (options.customerId) query = query.eq('customer_id', options.customerId);
+        if (options.search) {
+            const s = options.search.replace(/'/g, "''");
+            query = query.or(`invoice_number.ilike.%${s}%,customer_name.ilike.%${s}%`);
+        }
+        return query;
+    };
+    // More than 1000 rows (e.g. Items Sold, Accounting) needs several requests: the
+    // server silently stops at 1000 per request.
+    const data = limit > PAGE_SIZE
+        ? await fetchAllPages<any>(build, limit)
+        : await (async () => { const r = await build(0, limit - 1); if (r.error) throw r.error; return r.data ?? []; })();
+    return data.map(mapSale);
 }
 
 const mapExchangeItem = (i: any) => ({
@@ -217,17 +257,20 @@ export interface FetchExchangesOptions {
 }
 
 export async function fetchExchanges(options: FetchExchangesOptions = {}): Promise<ExchangeRecord[]> {
-    let query = supabase
-        .from('exchanges')
-        .select('*, exchange_items(*)')
-        .order('date', { ascending: false });
-    if (options.branchId) query = query.eq('branch_id', options.branchId);
-    if (options.dateFrom) query = query.gte('date', options.dateFrom);
-    if (options.dateTo) query = query.lte('date', options.dateTo);
-    if (options.originalSaleId) query = query.eq('original_sale_id', options.originalSaleId);
-    const { data, error } = await query;
-    if (error) throw error;
-    return (data ?? []).map(mapExchange);
+    const data = await fetchAllPages<any>((from, to) => {
+        let query = supabase
+            .from('exchanges')
+            .select('*, exchange_items(*)')
+            .order('date', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to);
+        if (options.branchId) query = query.eq('branch_id', options.branchId);
+        if (options.dateFrom) query = query.gte('date', options.dateFrom);
+        if (options.dateTo) query = query.lte('date', options.dateTo);
+        if (options.originalSaleId) query = query.eq('original_sale_id', options.originalSaleId);
+        return query;
+    });
+    return data.map(mapExchange);
 }
 
 export async function insertExchange(exchange: ExchangeRecord): Promise<string> {
@@ -326,21 +369,27 @@ export async function fetchSalesForTopPerformers(options: {
     dateFrom?: string;
     dateTo?: string;
 } = {}): Promise<{ id: string; totalAmount: number; items: { id: string; name: string; price: number; quantity: number; discount: number; offerDiscount: number }[] }[]> {
-    const run = (itemCols: string) => {
+    const run = (itemCols: string) => fetchAllPages<any>((from, to) => {
         let query = supabase
             .from('sales')
             .select(`id, total_amount, sale_items(${itemCols})`)
-            .order('date', { ascending: false });
+            .order('date', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to);
         if (options.branchId) query = query.eq('branch_id', options.branchId);
         if (options.dateFrom) query = query.gte('date', options.dateFrom);
         if (options.dateTo) query = query.lte('date', options.dateTo);
         return query;
-    };
-    let { data, error } = await run('product_id, product_name, price, quantity, discount, offer_discount');
-    // Pre-021 database: no offer_discount column yet.
-    if (error && isMissingOfferColumn(error)) ({ data, error } = await run('product_id, product_name, price, quantity, discount'));
-    if (error) throw error;
-    return (data ?? []).map((r: any) => ({
+    });
+    let data: any[];
+    try {
+        data = await run('product_id, product_name, price, quantity, discount, offer_discount');
+    } catch (error) {
+        // Pre-021 database: no offer_discount column yet.
+        if (!isMissingOfferColumn(error)) throw error;
+        data = await run('product_id, product_name, price, quantity, discount');
+    }
+    return data.map((r: any) => ({
         id: r.id,
         totalAmount: Number(r.total_amount),
         items: (r.sale_items ?? []).map((si: any) => ({
@@ -369,25 +418,32 @@ export interface FetchSalesSummaryOptions {
     extended?: boolean;
 }
 
-export async function fetchSalesSummary(options: FetchSalesSummaryOptions = {}): Promise<(Pick<SalesRecord, 'id' | 'invoiceNumber' | 'date' | 'branchId' | 'totalAmount' | 'totalCost' | 'customerName'> & { paymentMethod?: string; cashAmount?: number; cardAmount?: number; offerDiscount?: number; appliedOffers?: AppliedOffer[]; items?: { quantity: number }[] })[]> {
+export async function fetchSalesSummary(options: FetchSalesSummaryOptions = {}): Promise<(Pick<SalesRecord, 'id' | 'invoiceNumber' | 'date' | 'branchId' | 'totalAmount' | 'totalCost' | 'customerName'> & { subtotal?: number; discount?: number; paymentMethod?: string; cashAmount?: number; cardAmount?: number; offerDiscount?: number; appliedOffers?: AppliedOffer[]; items?: { quantity: number }[] })[]> {
     const base = 'id, invoice_number, date, branch_id, total_amount, total_cost, customer_name';
-    const extendedCols = `${base}, payment_method, cash_amount, card_amount, sale_items(quantity)`;
-    const run = (selectCols: string) => {
+    const extendedCols = `${base}, subtotal, discount, payment_method, cash_amount, card_amount, sale_items(quantity)`;
+    // Every page, not just the first 1000 rows (the server's cap per request), so a
+    // month or "all time" adds up to the real total.
+    const run = (selectCols: string) => fetchAllPages<any>((from, to) => {
         let query = supabase
             .from('sales')
             .select(selectCols)
-            .order('date', { ascending: false });
+            .order('date', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to);
         if (options.branchId) query = query.eq('branch_id', options.branchId);
         if (options.dateFrom) query = query.gte('date', options.dateFrom);
         if (options.dateTo) query = query.lte('date', options.dateTo);
-        if (options.limit) query = query.limit(options.limit);
         return query;
-    };
-    let { data, error } = await run(options.extended ? `${extendedCols}, offer_discount, applied_offers` : base);
-    // Pre-021 database: report without the offer columns rather than failing.
-    if (error && options.extended && isMissingOfferColumn(error)) ({ data, error } = await run(extendedCols));
-    if (error) throw error;
-    return (data ?? []).map((r: any) => ({
+    }, options.limit);
+    let data: any[];
+    try {
+        data = await run(options.extended ? `${extendedCols}, offer_discount, applied_offers` : base);
+    } catch (error) {
+        // Pre-021 database: report without the offer columns rather than failing.
+        if (!(options.extended && isMissingOfferColumn(error))) throw error;
+        data = await run(extendedCols);
+    }
+    return data.map((r: any) => ({
         id: r.id,
         invoiceNumber: r.invoice_number,
         date: r.date,
@@ -396,6 +452,8 @@ export async function fetchSalesSummary(options: FetchSalesSummaryOptions = {}):
         totalCost: Number(r.total_cost),
         customerName: r.customer_name ?? undefined,
         ...(options.extended ? {
+            subtotal: Number(r.subtotal ?? 0),
+            discount: Number(r.discount ?? 0),
             paymentMethod: r.payment_method,
             cashAmount: r.cash_amount != null ? Number(r.cash_amount) : undefined,
             cardAmount: r.card_amount != null ? Number(r.card_amount) : undefined,

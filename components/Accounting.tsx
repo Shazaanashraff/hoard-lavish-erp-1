@@ -2,7 +2,9 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell } from 'recharts';
 import { DollarSign, TrendingUp, TrendingDown, Plus, Filter, Trash2, Calendar, FileText, Building2, ArrowRightLeft } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { fetchSales } from '../services/supabaseService';
+import { fetchSalesSummary } from '../services/supabaseService';
+import MonthFilter, { type MonthPeriod } from './shared/MonthFilter';
+import { inMonth, monthKey, monthLabel, monthRange } from '../utils/month';
 import { EXPENSE_CATEGORIES } from '../constants';
 import { Expense, SalesRecord } from '../types';
 import { parseBusinessDate } from '../utils/dateTime';
@@ -12,26 +14,21 @@ import { fetchExpenses } from '../services/db/expenses';
 const Accounting: React.FC = () => {
   const { stockTransfers, exchangeHistory, currentBranch, branches, addExpense, deleteExpense, loadExchangesForPeriod } = useStore();
   const [activeTab, setActiveTab] = useState<'DASHBOARD' | 'EXPENSES'>('DASHBOARD');
-  const [filterPeriod, setFilterPeriod] = useState<'ALL' | 'MONTH'>('ALL');
+  // 'ALL' or a YYYY-MM month; opens on this month.
+  const [period, setPeriod] = useState<MonthPeriod>(() => monthKey());
   const [branchFilter, setBranchFilter] = useState<string>('ALL');
   const [localExpenses, setLocalExpenses] = useState<Expense[]>([]);
   const [expensesLoading, setExpensesLoading] = useState(false);
-  
+  const range = period === 'ALL' ? null : monthRange(period);
+  const branchId = branchFilter !== 'ALL' ? branchFilter : undefined;
+
   // Fetch expenses on demand when period/branch filter changes
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       setExpensesLoading(true);
       try {
-        const now = new Date();
-        const dateFrom = filterPeriod === 'MONTH'
-          ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
-          : undefined;
-        const dateTo = filterPeriod === 'MONTH'
-          ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()}`
-          : undefined;
-        const branchId = branchFilter !== 'ALL' ? branchFilter : undefined;
-        const data = await fetchExpenses({ branchId, dateFrom, dateTo });
+        const data = await fetchExpenses({ branchId, dateFrom: range?.from, dateTo: range?.to });
         if (!cancelled) setLocalExpenses(data);
       } catch (e) {
         console.error('Failed to load expenses', e);
@@ -41,7 +38,7 @@ const Accounting: React.FC = () => {
     };
     load();
     return () => { cancelled = true; };
-  }, [filterPeriod, branchFilter]);
+  }, [period, branchFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Delete confirmation state
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; desc: string } | null>(null);
@@ -55,52 +52,36 @@ const Accounting: React.FC = () => {
     paymentMethod: 'Cash'
   });
 
-  // --- Sales — lazy loaded, scoped to active period ---
-  const [filteredSales, setFilteredSales] = useState<SalesRecord[]>([]);
+  // --- Sales — every bill in the period (all pages, not just the first 1000) ---
+  const [filteredSales, setFilteredSales] = useState<Pick<SalesRecord, 'id' | 'invoiceNumber' | 'date' | 'branchId' | 'totalAmount'>[]>([]);
+  const [salesLoading, setSalesLoading] = useState(false);
 
   useEffect(() => {
-    const now = new Date();
-    let dateFrom: string | undefined;
-    let dateTo: string | undefined;
-    if (filterPeriod === 'MONTH') {
-      dateFrom = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-    } else {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 90);
-      dateFrom = d.toISOString().split('T')[0];
-    }
-    fetchSales({ dateFrom, dateTo, limit: 1000 })
-      .then(setFilteredSales)
-      .catch(err => console.error('Failed to load accounting sales', err));
-  }, [filterPeriod]);
+    let cancelled = false;
+    setSalesLoading(true);
+    fetchSalesSummary({ branchId, dateFrom: range?.from, dateTo: range?.to })
+      .then(rows => { if (!cancelled) setFilteredSales(rows); })
+      .catch(err => console.error('Failed to load accounting sales', err))
+      .finally(() => { if (!cancelled) setSalesLoading(false); });
+    return () => { cancelled = true; };
+  }, [period, branchFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Exchanges are default-loaded for 2 weeks; pull older rows on demand when the
-  // selected period reaches further back (MONTH early in the month, or ALL).
+  // selected month reaches further back, or the full history for All time.
   useEffect(() => {
-    const now = new Date();
-    if (filterPeriod === 'MONTH') {
-      const from = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-      const to = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
-      void loadExchangesForPeriod(from, to);
-    } else {
-      void loadExchangesForPeriod(undefined, undefined); // ALL → full history
-    }
-  }, [filterPeriod, loadExchangesForPeriod]);
+    if (range) void loadExchangesForPeriod(range.from, range.lastDay);
+    else void loadExchangesForPeriod(undefined, undefined);
+  }, [period, loadExchangesForPeriod]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- Calculations ---
 
-  const isInPeriod = (dateStr: string) => {
-    if (filterPeriod === 'ALL') return true;
-    const d = parseBusinessDate(dateStr);
-    const now = new Date();
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  };
+  const isInPeriod = (dateStr: string) => period === 'ALL' || inMonth(dateStr, period);
 
   // 1. Income (Sales)
   const totalIncome = filteredSales.reduce((sum, s) => sum + s.totalAmount, 0);
 
   // 1b. Exchange income/refunds
-  const filteredExchanges = (exchangeHistory || []).filter(e => isInPeriod(e.date));
+  const filteredExchanges = (exchangeHistory || []).filter(e => isInPeriod(e.date) && (!branchId || e.branchId === branchId));
   const exchangeIncome = filteredExchanges.filter(e => e.difference > 0).reduce((sum, e) => sum + e.difference, 0);
   const exchangeRefunds = filteredExchanges.filter(e => e.difference < 0).reduce((sum, e) => sum + Math.abs(e.difference), 0);
 
@@ -244,21 +225,8 @@ const Accounting: React.FC = () => {
                 {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </div>
-            {/* Period Filter */}
-            <div className="flex bg-slate-100 rounded-lg p-1">
-               <button 
-                 onClick={() => setFilterPeriod('ALL')}
-                 className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${filterPeriod === 'ALL' ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`}
-               >
-                 All Time
-               </button>
-               <button 
-                 onClick={() => setFilterPeriod('MONTH')}
-                 className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${filterPeriod === 'MONTH' ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`}
-               >
-                 This Month
-               </button>
-            </div>
+            {/* Period Filter: All time or any month */}
+            <MonthFilter value={period} onChange={setPeriod} />
           </div>
         </div>
       </div>
@@ -271,7 +239,7 @@ const Accounting: React.FC = () => {
               <div className="bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm">
                 <div className="flex justify-between items-start">
                   <div>
-                    <p className="text-sm font-medium text-slate-500">Total Income</p>
+                    <p className="text-sm font-medium text-slate-500">Total Income · {period === 'ALL' ? 'All time' : monthLabel(period)}{salesLoading ? ' (loading…)' : ''}</p>
                     <h3 className="text-xl sm:text-2xl font-bold text-emerald-600 mt-1 break-words">LKR {grossIncome.toLocaleString()}</h3>
                     <p className="text-xs text-slate-400 mt-1">Sales: LKR {totalIncome.toLocaleString()}{exchangeIncome > 0 ? ` | Exchanges: LKR ${exchangeIncome.toLocaleString()}` : ''}</p>
                   </div>
@@ -426,8 +394,11 @@ const Accounting: React.FC = () => {
         {activeTab === 'EXPENSES' && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
              <div className="p-4 sm:p-6 border-b border-slate-100 flex justify-between items-center gap-3">
-               <h3 className="font-bold text-slate-800">Operating Expenses</h3>
-               <span className="text-xs text-slate-400 flex-shrink-0">{filteredExpenses.length} records found</span>
+               <div className="min-w-0">
+                 <h3 className="font-bold text-slate-800">Operating Expenses · {period === 'ALL' ? 'All time' : monthLabel(period)}</h3>
+                 <p className="text-sm text-slate-500 mt-0.5">Total <span className="font-bold text-rose-600">LKR {totalOperatingExpenses.toLocaleString()}</span></p>
+               </div>
+               <span className="text-xs text-slate-400 flex-shrink-0">{expensesLoading ? 'Loading…' : `${filteredExpenses.length} records found`}</span>
              </div>
 
              {/* Card list — below `md`. Delete keeps a 40px tap target rather than

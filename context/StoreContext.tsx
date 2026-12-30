@@ -6,6 +6,7 @@ import * as db from '../services/supabaseService';
 import { supabase, DB_SCHEMA } from '../services/supabaseClient';
 import { playOrderChime } from '../utils/webAlert';
 import { calculateCartTotals } from '../utils/cart';
+import { buildEditedSale, type SaleEdit } from '../utils/saleEdit';
 import { generateInvoiceNumber, generateTransferNumber } from '../utils/generators';
 import { isLikelyConnectivityIssue, extractDbErrorMessage, DbLikeError } from '../utils/errors';
 import { isUuid, makeUuid } from '../utils/ids';
@@ -145,7 +146,7 @@ interface StoreContextType {
     // Offers the cashier applied (utils/offers.evaluateOffers on the cart).
     offerResult?: OfferEvaluation
   ) => SalesRecord;
-  updateSale: (originalSale: SalesRecord, updatedItems: CartItem[], discount: number, customerId?: string) => SalesRecord;
+  updateSale: (originalSale: SalesRecord, changes: SaleEdit) => Promise<SalesRecord>;
   deleteSale: (saleId: string) => Promise<void>;
   refreshSalesHistory: (options?: import('../services/db/sales').FetchSalesOptions) => Promise<void>;
   completeExchange: (exchange: Omit<ExchangeRecord, 'id' | 'exchangeNumber' | 'date' | 'branchId' | 'branchName'> & { originalSale?: SalesRecord }) => ExchangeRecord;
@@ -468,8 +469,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await db.deleteCustomer(p.id as string);
         return;
       case 'COMPLETE_SALE':
-      case 'UPDATE_SALE':
         await db.completeSaleRPC(p.sale as SalesRecord);
+        return;
+      case 'UPDATE_SALE':
+        // Older builds queued edits through fn_complete_sale; save them in place now.
+        await db.updateSaleRPC(p.sale as SalesRecord);
         return;
       case 'DELETE_SALE':
         await db.voidSaleRPC(p.saleId as string);
@@ -1717,110 +1721,71 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   // ============================================================
-  // UPDATE SALE (for editing recent sales within 10 minutes)
+  // UPDATE SALE (Dashboard → Edit on today's bills)
+  // Saved in place by fn_update_sale (migration 027): same id, invoice number and
+  // date, so the bill stays in its own day and month in every report. Needs the
+  // server: an edit is refused offline rather than shown as saved and lost.
   // ============================================================
-  const updateSale = (originalSale: SalesRecord, updatedItems: CartItem[], discount: number, customerId?: string): SalesRecord => {
-    const customer = customers.find(c => c.id === customerId);
-    const { subtotal, tax, total, totalCost, discount: effDiscount } = calculateCartTotals(updatedItems, discount, 0);
+  const updateSale = async (originalSale: SalesRecord, changes: SaleEdit): Promise<SalesRecord> => {
+    const updatedSale = buildEditedSale(originalSale, changes, customers);
 
-    const today = new Date();
-    const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-
-    const updatedSale: SalesRecord = {
-      ...originalSale,
-      items: [...updatedItems],
-      subtotal,
-      discount: effDiscount,
-      tax,
-      totalAmount: total,
-      totalCost,
-      customerId,
-      customerName: customer ? customer.name : undefined,
-      date: `${localDate}T${String(today.getHours()).padStart(2,'0')}:${String(today.getMinutes()).padStart(2,'0')}:${String(today.getSeconds()).padStart(2,'0')}.000`,
-    };
-
-    // Calculate stock adjustments
-    const stockAdjustments = new Map<string, number>(); // productId -> net quantity change
-
-    // Original items: these need to be returned to stock (positive adjustment)
-    originalSale.items.forEach(item => {
-      const current = stockAdjustments.get(item.id) || 0;
-      stockAdjustments.set(item.id, current + item.quantity);
-    });
-
-    // Updated items: these need to be removed from stock (negative adjustment)
-    updatedItems.forEach(item => {
-      const current = stockAdjustments.get(item.id) || 0;
-      stockAdjustments.set(item.id, current - item.quantity);
-    });
-
-    // Apply stock adjustments
-    const newStockLogs: StockMovement[] = [];
-    const newProducts = products.map(p => {
-      const adjustment = stockAdjustments.get(p.id);
-      if (adjustment !== undefined && adjustment !== 0) {
-        const currentBranchStock = p.branchStock[currentBranch.id] || 0;
-        const newBranchStock = Math.max(0, currentBranchStock + adjustment);
-        const updatedBranchStock = { ...p.branchStock, [currentBranch.id]: newBranchStock };
-        const newTotalStock = Object.values(updatedBranchStock).reduce((a: number, b: number) => a + b, 0);
-
-        newStockLogs.push({
-          id: Math.random().toString(36).substr(2, 9),
-          productId: p.id,
-          productName: p.name,
-          branchId: currentBranch.id,
-          branchName: currentBranch.name,
-          type: adjustment > 0 ? 'IN' : 'OUT',
-          quantity: Math.abs(adjustment),
-          reason: `Sale Edit #${updatedSale.invoiceNumber}`,
-          date: `${localDate}T00:00:00.000Z`
-        });
-
-        return { ...p, branchStock: updatedBranchStock, stock: newTotalStock };
+    if (useSupabase) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('Editing a bill needs the internet. Connect and try again.');
       }
-      return p;
-    });
-
-    // Update customer loyalty if changed
-    if (originalSale.customerId !== customerId) {
-      // Remove points from old customer
-      if (originalSale.customerId) {
-        setCustomers(prev => prev.map(c =>
-          c.id === originalSale.customerId
-            ? { ...c, totalSpent: Math.max(0, c.totalSpent - originalSale.totalAmount), loyaltyPoints: Math.max(0, c.loyaltyPoints - Math.floor(originalSale.totalAmount / 10)) }
-            : c
-        ));
-      }
-      // Add points to new customer
-      if (customerId) {
-        setCustomers(prev => prev.map(c =>
-          c.id === customerId
-            ? { ...c, totalSpent: c.totalSpent + total, loyaltyPoints: c.loyaltyPoints + Math.floor(total / 10) }
-            : c
-        ));
-      }
-    } else if (customerId) {
-      // Same customer, adjust the difference
-      const difference = total - originalSale.totalAmount;
-      setCustomers(prev => prev.map(c =>
-        c.id === customerId
-          ? { ...c, totalSpent: c.totalSpent + difference, loyaltyPoints: c.loyaltyPoints + Math.floor(difference / 10) }
-          : c
-      ));
+      await db.updateSaleRPC(updatedSale);
     }
 
-    setStockHistory(prev => [...newStockLogs, ...prev]);
-    setProducts(newProducts);
+    // Mirror the server's effects locally: net stock change per product, loyalty.
+    const stockAdjustments = new Map<string, number>(); // productId -> net quantity back into stock
+    originalSale.items.forEach(item => {
+      if (item.unlinked) return;
+      stockAdjustments.set(item.id, (stockAdjustments.get(item.id) || 0) + item.quantity);
+    });
+    updatedSale.items.forEach(item => {
+      if (item.unlinked) return;
+      stockAdjustments.set(item.id, (stockAdjustments.get(item.id) || 0) - item.quantity);
+    });
+
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}.000`;
+    const newStockLogs: StockMovement[] = [];
+    setProducts(prev => prev.map(p => {
+      const adjustment = stockAdjustments.get(p.id);
+      if (!adjustment) return p;
+      const branchId = originalSale.branchId;
+      const updatedBranchStock = { ...p.branchStock, [branchId]: Math.max(0, (p.branchStock[branchId] || 0) + adjustment) };
+      newStockLogs.push({
+        id: Math.random().toString(36).substr(2, 9),
+        productId: p.id,
+        productName: p.name,
+        branchId,
+        branchName: originalSale.branchName,
+        type: adjustment > 0 ? 'IN' : 'OUT',
+        quantity: Math.abs(adjustment),
+        reason: `Sale Edit #${updatedSale.invoiceNumber}`,
+        date: stamp,
+      });
+      return { ...p, branchStock: updatedBranchStock, stock: Object.values(updatedBranchStock).reduce((a: number, b: number) => a + b, 0) };
+    }));
+    if (newStockLogs.length > 0) setStockHistory(prev => [...newStockLogs, ...prev]);
+
+    const oldTotal = originalSale.totalAmount;
+    const newTotal = updatedSale.totalAmount;
+    setCustomers(prev => prev.map(c => {
+      let { totalSpent, loyaltyPoints } = c;
+      if (c.id === originalSale.customerId) {
+        totalSpent = Math.max(0, totalSpent - oldTotal);
+        loyaltyPoints = Math.max(0, loyaltyPoints - Math.floor(oldTotal / 10));
+      }
+      if (c.id === updatedSale.customerId) {
+        totalSpent += newTotal;
+        loyaltyPoints += Math.floor(newTotal / 10);
+      }
+      return totalSpent === c.totalSpent && loyaltyPoints === c.loyaltyPoints ? c : { ...c, totalSpent, loyaltyPoints };
+    }));
+
     setSalesHistory(prev => prev.map(s => s.id === originalSale.id ? updatedSale : s));
-
-    // Persist to Supabase
-    void executeWithOfflineQueue(
-      'UPDATE_SALE',
-      { sale: updatedSale },
-      () => db.completeSaleRPC(updatedSale),
-      { fallback: 'Checkout update failed', operationType: 'checkout' }
-    ); // Reuse the same RPC (it will update if exists)
-
     return updatedSale;
   };
 

@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@source "../components/POS/CodCameBackPanel.tsx";
+@source "../components/shared";
+@source "./main.tsx";

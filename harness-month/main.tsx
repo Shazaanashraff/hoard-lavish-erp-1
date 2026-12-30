@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import '../index.css';
+import './style.css';
 import Accounting from '../components/Accounting';
 import Dashboard from '../components/Dashboard';
 import SalesHistory from '../components/SalesHistory';

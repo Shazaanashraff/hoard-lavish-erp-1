@@ -1,6 +1,5 @@
 {
-  "installCommand": "npm ci --no-audit --no-fund",
-  "buildCommand": "npx vite build --config harness-cod/vite.config.ts",
-  "outputDirectory": "harness-cod/dist",
-  "headers": [{ "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }]
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
